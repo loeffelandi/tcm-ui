@@ -1,0 +1,38 @@
+# Secrets
+.env
+.env.*
+!.env.example
+.envrc
+*.pem
+*.key
+*.p12
+*.pfx
+*.cer
+*.kdbx
+*.keystore
+*.jks
+id_rsa
+id_ed25519
+id_ecdsa
+*.age
+credentials.json
+client_secret*.json
+service-account*.json
+*.tfvars
+.secrets/
+
+# Local config
+*.local
+config.local.*
+
+# OS and editors
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*~
+
+# Logs and tool caches
+*.log
+.direnv/

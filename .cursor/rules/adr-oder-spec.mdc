@@ -1,0 +1,12 @@
+---
+description: An ADR for a rejected alternative, OpenSpec for observable behavior
+alwaysApply: true
+---
+
+# ADR or spec
+
+An ADR when the change sets or reverses an architecture, infrastructure, or protocol rule: a choice that rejects an alternative. Agree on the text in the conversation before `adr new` runs. The ADR names the rejected alternative, the rule, and the cost.
+
+An OpenSpec change for observable behavior. Agree on the scenarios before implementing. A bugfix with no new behavior and no new rule needs no entry.
+
+The ADR is the why. The spec is the what. No ADR that repeats behavior the change already describes. An ADR without a spec is a decision and not yet work.

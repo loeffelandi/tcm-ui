@@ -1,0 +1,16 @@
+---
+description: Main specs and the archive only through the OpenSpec CLI
+alwaysApply: true
+---
+
+# Specs only through the OpenSpec CLI
+
+The OpenSpec CLI writes `openspec/specs/` and `openspec/changes/archive/`.
+
+- Do not create, edit, or delete `openspec/specs/**`.
+- Do not copy requirements into a main spec by hand.
+- Do not move a change into `openspec/changes/archive/` with `mkdir` or `mv`.
+
+Read: `openspec list --specs`, `openspec show <name>`, `openspec status --change "<name>" --json`.
+Archive and update the main specs in the same step: `openspec archive -y --json <name>`.
+Delta specs under `openspec/changes/<name>/specs/` belong to the change. `openspec archive` is what folds them into the main specs.

@@ -1,0 +1,17 @@
+---
+description: Architecture decision records only with adr-tools under docs/adr
+alwaysApply: true
+---
+
+# ADRs only through adr-tools
+
+ADR: [1. Record architecture decisions](../../docs/adr/0001-record-architecture-decisions.md)
+
+Do not create, number, or link anything under `docs/adr/` by hand. `adr` assigns the number, writes the template, and sets the back-references.
+
+    EDITOR=true adr new Short title of the decision
+    EDITOR=true adr new -l "3:Supplements:Supplemented by" Short title
+    EDITOR=true adr new -s 12 Short title of the replacement
+    adr link 4 "Supplements" 2 "Supplemented by"
+
+After `adr new`, fill in only Context, Decision, and Consequences. Leave the title, number, date, and link lines as they are.

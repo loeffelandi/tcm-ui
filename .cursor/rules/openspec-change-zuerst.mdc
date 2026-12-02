@@ -1,0 +1,14 @@
+---
+description: Behavior starts as an OpenSpec change, then implementation
+alwaysApply: true
+---
+
+# Changes start as an OpenSpec change
+
+Every behavior change starts as a change under `openspec/changes/<name>/` before any code exists.
+
+1. `openspec new change "<name>"` and the artifacts of the schema. Skill: `/openspec-propose`.
+2. The spec describes behavior (SHALL/MUST, scenarios). The design describes how.
+3. Then stop. Implement when the user asks to apply the change (`/openspec-apply-change`).
+
+Without a change, these stay allowed: questions, read-only access to the product, and the case where the user explicitly does not want a change in the same message.
