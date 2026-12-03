@@ -26,7 +26,7 @@ parse_lua() {
 	done
 }
 
-parse_lua src/*.lua scripts/*.lua tests/*.lua tests/fixtures/*.lua
+parse_lua src/*.lua src/cue_window/*.lua scripts/*.lua tests/*.lua tests/fixtures/*.lua
 
 export LUA_PATH="tests/?.lua;src/?.lua;;"
 for f in tests/*_test.lua; do

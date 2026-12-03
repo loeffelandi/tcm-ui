@@ -36,7 +36,7 @@ if not host_body:find("projfrbase", 1, true) then
 	fail("host does not write projfrbase")
 end
 
-local script = assert(io.open("scripts/tcm-cues.lua", "r"))
+local script = assert(io.open("src/cue_window/toolbar.lua", "r"))
 local script_body = script:read("*a")
 script:close()
 if not script_body:find("Framerate", 1, true) then

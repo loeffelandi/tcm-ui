@@ -27,19 +27,22 @@ eq(view.gap_text(cues, 5, "next"), "02:00", "next gap to the following cue")
 eq(view.gap_text(cues, 7, "next"), "", "latest cue in next mode")
 eq(view.time_from_delta({ { marker_id = 1, time = 4 }, { marker_id = 2, time = 10 } }, 1, "3", "next"), 7, "next delta 3 before 10 seconds")
 
-local script = assert(io.open("scripts/tcm-cues.lua", "r"))
-local cues_script = script:read("*a")
-script:close()
+local cues_script = ""
+for _, path in ipairs({ "src/cue_window/table.lua", "src/cue_window/row.lua" }) do
+	local script = assert(io.open(path, "r"))
+	cues_script = cues_script .. script:read("*a")
+	script:close()
+end
 if not cues_script:find('heading("Time")', 1, true) then
 	fail("cue list time heading is missing")
 end
 if not cues_script:find("Time after the previous cue", 1, true) or not cues_script:find("Time before the next cue", 1, true) then
 	fail("delta heading does not state the direction")
 end
-if not cues_script:find("ImGui_TableHeader(ctx, delta_label)\n\tif reaper.ImGui_IsItemClicked(ctx) then", 1, true) then
+if not cues_script:find("ImGui_TableHeader(ui.ctx, delta_label)\n\tif ui.reaper.ImGui_IsItemClicked(ui.ctx) then", 1, true) then
 	fail("delta heading click is not read")
 end
-if not cues_script:find('view.delta_text(all_rows, marker_id, position, live, delta_mode, rate)', 1, true) or not cues_script:find('cell(marker_id, "delta", delta_value', 1, true) then
+if not cues_script:find('ui.view.delta_text(scope.all_rows, marker_id, scope.position, ui.state.live, ui.state.delta_mode, scope.rate)', 1, true) or not cues_script:find('editing.cell(ui, marker_id, "delta", delta_value', 1, true) then
 	fail("delta cell does not count down")
 end
 

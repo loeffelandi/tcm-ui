@@ -99,7 +99,7 @@ eq(syntax.choice(nil), "ma2", "missing choice")
 eq(syntax.choice(""), "ma2", "empty choice")
 eq(syntax.choice("ma3"), "ma3", "grandMA3 choice")
 
-local script = assert(io.open("scripts/tcm-cues.lua", "r"))
+local script = assert(io.open("src/cue_window/toolbar.lua", "r"))
 local cues = script:read("*a")
 script:close()
 for _, needle in ipairs({ "Syntax", "grandMA2", "grandMA3", "TCM Syntax" }) do

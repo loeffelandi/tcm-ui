@@ -81,22 +81,28 @@ for _, row in ipairs(chrome.style(omitted)) do
 	end
 end
 
-for _, path in ipairs({ "scripts/tcm-cues.lua" }) do
-	local script = assert(io.open(path, "r"))
-	local script_body = script:read("*a")
-	script:close()
+local cues = assert(io.open("scripts/tcm-cues.lua", "r"))
+local cues_body = cues:read("*a")
+cues:close()
+local theme_file = assert(io.open("src/cue_window/theme.lua", "r"))
+local theme_body = theme_file:read("*a")
+theme_file:close()
+for _, script_body in ipairs({ cues_body, theme_body }) do
 	if script_body:find("sustain_palette", 1, true) then
-		fail(path .. " still reads the Sustain palette")
+		fail("the cue window still reads the Sustain palette")
 	end
 	if script_body:find("DMSans", 1, true) then
-		fail(path .. " still loads DM Sans")
+		fail("the cue window still loads DM Sans")
 	end
-	if not script_body:find("sans-serif", 1, true) then
-		fail(path .. " does not use the system UI font")
-	end
-	if not script_body:find("GetThemeColor", 1, true) then
-		fail(path .. " does not read the loaded theme")
-	end
+end
+if not cues_body:find("sans-serif", 1, true) then
+	fail("the entry does not use the system UI font")
+end
+if not theme_body:find("GetThemeColor", 1, true) then
+	fail("the theme module does not read the loaded theme")
+end
+if not cues_body:find("theme.push(ui)", 1, true) or not cues_body:find("theme.pop(ui)", 1, true) then
+	fail("the entry does not push and pop the theme")
 end
 
 harness.ok()

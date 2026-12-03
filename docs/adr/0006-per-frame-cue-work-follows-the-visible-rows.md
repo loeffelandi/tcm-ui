@@ -6,6 +6,10 @@ Date: 2026-12-03
 
 Proposed
 
+Related to the control bridge budget [10. One resident bridge owns the network; REAPER polls it](0010-one-resident-bridge-owns-the-network-reaper-polls-it.md)
+
+Related to the frame budget [11. The cue window holds a 10 ms frame at 1000 cues](0011-the-cue-window-holds-a-10-ms-frame-at-1000-cues.md)
+
 ## Context
 
 The cue list built the neighbour order, the duplicate scan, and the theme colours again for every drawn row. At a few dozen cues that cost nothing. A show grows to hundreds of cues, and the frame time then grows with the visible rows times every cue. The per-row scans could stay, with a faster sort later. That leaves the next feature free to add another scan, and the stall comes back.

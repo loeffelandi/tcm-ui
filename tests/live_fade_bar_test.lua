@@ -54,25 +54,25 @@ if body:lower():find("reaper", 1, true) then
 	fail("module references the host")
 end
 
-local script = assert(io.open("scripts/tcm-cues.lua", "r"))
+local script = assert(io.open("src/cue_window/row.lua", "r"))
 local script_body = script:read("*a")
 script:close()
 if not script_body:find("fade_remaining", 1, true) then
 	fail("cue list does not draw from the fraction")
 end
-if not script_body:find('ProgressBar(ctx, remaining, -1, 0, can_pin and "" or label)', 1, true) then
+if not script_body:find('ProgressBar(ui.ctx, remaining, -1, 0, can_pin and "" or label)', 1, true) then
 	fail("fade bar overlay rides the fill")
 end
 if not script_body:find("DrawList_AddText", 1, true) then
 	fail("cue time is not pinned in the Zeit cell")
 end
-if not script_body:find("max_x - width", 1, true) or not script_body:find("row.track_color", 1, true) or not script_body:find("roles.text or 0xFFFFFFFF, delta_value", 1, true) then
+if not script_body:find("max_x - width", 1, true) or not script_body:find("row.track_color", 1, true) or not script_body:find("ui.roles.text or 0xFFFFFFFF, delta_value", 1, true) then
 	fail("the countdown bar does not fill from the right in the track color")
 end
-if not script_body:find('icon_button("Jump to cue", "jump"', 1, true) or not script_body:find("host.jump_to", 1, true) then
+if not script_body:find('ui.theme.icon_button(ui, "Jump to cue", "jump"', 1, true) or not script_body:find("ui.host.jump_to", 1, true) then
 	fail("the row has no jump to cue button")
 end
-if not script_body:find("roles.playhead or roles.marked", 1, true) or not script_body:find("roles.muted", 1, true) then
+if not script_body:find("ui.roles.playhead or ui.roles.marked", 1, true) or not script_body:find("ui.roles.muted", 1, true) then
 	fail("the current cue or a passed cue has no separate treatment")
 end
 if not script_body:find("DrawList_AddRect", 1, true) or not script_body:find("jump_tint", 1, true) then

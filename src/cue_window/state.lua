@@ -1,0 +1,89 @@
+-- UI state for the cue window, plus the selection helpers.
+-- The entry script creates one state table. This module keeps no cache.
+
+local MISSING_MARKER = "The marker is missing."
+
+local function new()
+	return {
+		notice = nil,
+		edits_allowed = true,
+		selected = {},
+		anchor = nil,
+		search_text = "",
+		filter_executor = false,
+		filter_track = false,
+		layout = "liste",
+		delta_mode = "prev",
+		live = false,
+		jump = false,
+		tab_name = nil,
+		scrolled_mark = nil,
+		followed_marker = nil,
+		yielded_mark = nil,
+		rate_ready = false,
+		cell_menu = nil,
+		command_open = nil,
+		menu_id = nil,
+		menu_rows = nil,
+		menu_pending = nil,
+		menu_pending_rows = nil,
+		active_rows = nil,
+	}
+end
+
+local function selection_count(state)
+	local count = 0
+	for _, on in pairs(state.selected) do
+		if on then
+			count = count + 1
+		end
+	end
+	return count
+end
+
+local function target_ids(state, rows, edited_id)
+	local list = rows
+	if type(rows) == "table" and rows.ordered and rows.at then
+		list = rows.ordered
+	end
+	if selection_count(state) > 1 and state.selected[edited_id] then
+		local ids = {}
+		for _, row in ipairs(list) do
+			if row.marker_id and state.selected[row.marker_id] then
+				ids[#ids + 1] = row.marker_id
+			end
+		end
+		return ids
+	end
+	return { edited_id }
+end
+
+local function note_unlinked(state, edited)
+	if type(edited) == "table" and edited.reason == "unlinked" then
+		state.notice = edited.message or MISSING_MARKER
+		return true
+	end
+	return false
+end
+
+local function apply_patch(state, rows, edited_id, patch, commit, host)
+	local accepted = true
+	commit("TCM Cue", function()
+		for _, marker_id in ipairs(target_ids(state, rows, edited_id)) do
+			local edited = host.apply_cue_fields(marker_id, patch)
+			if note_unlinked(state, edited) or (edited and not edited.accepted) then
+				accepted = false
+				return
+			end
+		end
+	end)
+	return accepted
+end
+
+return {
+	new = new,
+	selection_count = selection_count,
+	target_ids = target_ids,
+	apply_patch = apply_patch,
+	note_unlinked = note_unlinked,
+}

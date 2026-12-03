@@ -281,6 +281,9 @@ eq(timeline.program_end({
 local host_source = assert(io.open("src/reaper_host.lua", "r"))
 local host_body = host_source:read("*a")
 host_source:close()
+local items_source = assert(io.open("src/cue_items.lua", "r"))
+local items_body = items_source:read("*a")
+items_source:close()
 
 local function slice(body, start_text, stop_text)
 	local start_at = body:find(start_text, 1, true)
@@ -294,19 +297,19 @@ local function slice(body, start_text, stop_text)
 	return body:sub(start_at, stop_at - 1)
 end
 
-local create_body = slice(host_body, "local function create_cue_item", "\n\tlocal function ")
-local add_body = slice(host_body, "function host.add_cue_item", "\n\tfunction host.")
+local create_body = slice(items_body, "local function create_cue_item", "\n\tlocal function ")
+local add_body = slice(items_body, "function host.add_cue_item", "\n\tfunction host.")
 if not create_body or not create_body:find("timeline.item_line", 1, true) or not add_body or not add_body:find("create_cue_item", 1, true) or not add_body:find("apply_planned_lengths", 1, true) then
 	fail("add_cue_item does not write the take name and the planned length")
 end
-local delete_body = slice(host_body, "function host.delete_cue", "\n\tfunction host.")
+local delete_body = slice(items_body, "function host.delete_cue", "\n\tfunction host.")
 if not delete_body or not delete_body:find("apply_planned_lengths", 1, true) then
 	fail("delete_cue does not apply the planned length")
 end
 if not delete_body or not delete_body:find("drop_cue_from_snapshot", 1, true) then
 	fail("delete_cue keeps a deleted item in the batch snapshot")
 end
-if not host_body:find('ValidatePtr2(0, item, "MediaItem*")', 1, true) then
+if not items_body:find('ValidatePtr2(0, item, "MediaItem*")', 1, true) then
 	fail("planned lengths do not check a live media item")
 end
 local fields_source = assert(io.open("src/cue_fields.lua", "r"))
@@ -315,7 +318,13 @@ fields_source:close()
 if not fields_body:find('local ITEM_STATE = "P_EXT:TCM"', 1, true) or not fields_body:find("ITEM_STATE, encoded", 1, true) then
 	fail("cue fields are not stored on the item extended state")
 end
-if not host_body:find("cue_fields.write", 1, true) or not host_body:find("cue_fields.read", 1, true) then
+local edits_source = assert(io.open("src/cue_edits.lua", "r"))
+local edits_body = edits_source:read("*a")
+edits_source:close()
+local scan_source = assert(io.open("src/project_scan.lua", "r"))
+local scan_body = scan_source:read("*a")
+scan_source:close()
+if not (items_body:find("cue_fields.write", 1, true) or edits_body:find("cue_fields.write", 1, true)) or not scan_body:find("cue_fields.read", 1, true) then
 	fail("the host does not delegate cue field storage")
 end
 
@@ -385,7 +394,7 @@ local own = timeline.display_step({
 })
 eq(own.kind, "apply", "the loop's own write is not an edit")
 
-local follow_body = slice(host_body, "function host.follow_cue_items", "\n\tfunction host.")
+local follow_body = slice(items_body, "function host.follow_cue_items", "\n\tfunction host.")
 if not follow_body or not follow_body:find("arrange.item_steps", 1, true) then
 	fail("follow_cue_items does not apply the display step")
 end
@@ -398,7 +407,7 @@ end
 if not arrange_follow_body:find("timeline.hover_text", 1, true) then
 	fail("the arrange plan does not build the hover text")
 end
-local hover_body = slice(host_body, "function host.show_cue_hover", "\n\tfunction host.")
+local hover_body = slice(items_body, "function host.show_cue_hover", "\n\tfunction host.")
 if not hover_body or not hover_body:find("arrange.hover_text", 1, true) then
 	fail("show_cue_hover does not show the hover text")
 end
@@ -413,6 +422,12 @@ if not arrange_body:find("host.show_cue_hover()", 1, true) then
 end
 if not arrange_body:find("\noffset_overlapping_items()\n", 1, true) or not arrange_body:find("Options: Offset overlapping media items vertically", 1, true) then
 	fail("the arrange script does not offset overlapping items at start")
+end
+local cues_source = assert(io.open("scripts/tcm-cues.lua", "r"))
+local cues_body = cues_source:read("*a")
+cues_source:close()
+if not cues_body:find("host.follow_cue_items()", 1, true) then
+	fail("the cue window does not follow cue fades")
 end
 
 eq(timeline.mode_name(nil), "status", "a missing choice is status")
@@ -431,15 +446,18 @@ for _, name in ipairs({ timeline.mode_icon(nil), timeline.mode_icon("bump") }) d
 		icon:close()
 	end
 end
-local scan_source = assert(io.open("src/project_scan.lua", "r"))
-local scan_body = scan_source:read("*a")
-scan_source:close()
 if not scan_body:find("modes[role.folder] = mode_of", 1, true) then
 	fail("item lengths do not read the folder mode")
 end
 local toggle_body = slice(host_body, "function host.toggle_executor_mode", "\n\tfunction host.")
-if not toggle_body or not toggle_body:find("timeline.toggled_mode", 1, true) or not toggle_body:find("show_mode_icon", 1, true) or not toggle_body:find("context.folder", 1, true) then
+if not toggle_body or not toggle_body:find("tracks.toggle_mode", 1, true) or not toggle_body:find("context.folder", 1, true) then
 	fail("toggle_executor_mode does not toggle the folder")
+end
+local tracks_source = assert(io.open("src/executor_tracks.lua", "r"))
+local tracks_body = tracks_source:read("*a")
+tracks_source:close()
+if not tracks_body:find("timeline.toggled_mode", 1, true) or not tracks_body:find("show_icon", 1, true) then
+	fail("the track module does not toggle the mode and icon")
 end
 local mode_script = assert(io.open("scripts/tcm-executor-mode.lua", "r"))
 local mode_body = mode_script:read("*a")

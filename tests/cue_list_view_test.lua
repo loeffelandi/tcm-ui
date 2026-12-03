@@ -262,33 +262,44 @@ local function slice(body, start_text, stop_text)
 	return body:sub(start_at, stop_at - 1)
 end
 
-local script = assert(io.open("scripts/tcm-cues.lua", "r"))
-local cues_script = script:read("*a")
-script:close()
+local cues_script = ""
+for _, path in ipairs({
+	"scripts/tcm-cues.lua",
+	"src/cue_window/editing.lua",
+	"src/cue_window/toolbar.lua",
+	"src/cue_window/table.lua",
+	"src/cue_window/row.lua",
+	"src/cue_window/executor.lua",
+	"src/cue_window/menus.lua",
+}) do
+	local script = assert(io.open(path, "r"))
+	cues_script = cues_script .. script:read("*a")
+	script:close()
+end
 for _, needle in ipairs({ "Search", "Filter", "Live", "Settings", "Syntax", "Help", "Jump" }) do
 	calls(cues_script, needle, "cue list is missing " .. needle)
 end
 calls(cues_script, "view.select_all(displayed)", "command a does not select the drawn rows")
-calls(cues_script, "confirm_delete(selected_ids(list_rows))", "command backspace does not delete the selection")
-calls(cues_script, "IsKeyPressed(ctx, reaper.ImGui_Key_Backspace(), false)", "command backspace does not read the backspace key")
-calls(cues_script, 'host.rename_cues(chosen, name_text, "")', "the name cell does not rename the selection")
-calls(cues_script, "host.number_cues(chosen, cue_text)", "the cue cell does not number the selection")
+calls(cues_script, "menus.confirm_delete(ui, menus.selected_ids(ui, ui.list_rows))", "command backspace does not delete the selection")
+calls(cues_script, "IsKeyPressed(ui.ctx, ui.reaper.ImGui_Key_Backspace(), false)", "command backspace does not read the backspace key")
+calls(cues_script, 'ui.host.rename_cues(chosen, name_text, "")', "the name cell does not rename the selection")
+calls(cues_script, "ui.host.number_cues(chosen, cue_text)", "the cue cell does not number the selection")
 calls(cues_script, "insert_cue_at", "the row menu does not add a cue")
 calls(cues_script, "delete_cue", "the row menu does not delete a cue")
-calls(cues_script, "editor.accept_edit(previous, new_value, kind)", "cue fields do not use accept_edit")
-calls(cues_script, "editor.canonical_number(text, places)", "cue fields do not store the canonical number")
-calls(cues_script, "view.duplicate_times", "the cue cell does not warn on a duplicate number")
-calls(cues_script, "view.time_clashes(host.list_cue_rows(), host.frame_rate())", "the toolbar does not read time clashes")
-calls(cues_script, "host.jump_to", "jump mode does not move the edit cursor")
-calls(cues_script, "view.apply_click", "row selection is not wired")
+calls(cues_script, "ui.editor.accept_edit(previous, new_value, kind)", "cue fields do not use accept_edit")
+calls(cues_script, "ui.editor.canonical_number(text, places)", "cue fields do not store the canonical number")
+calls(cues_script, "ui.view.duplicate_times", "the cue cell does not warn on a duplicate number")
+calls(cues_script, "ui.view.time_clashes(ui.host.list_cue_rows(), ui.host.frame_rate())", "the toolbar does not read time clashes")
+calls(cues_script, "ui.host.jump_to", "jump mode does not move the edit cursor")
+calls(cues_script, "ui.view.apply_click", "row selection is not wired")
 calls(cues_script, "host.selected_cue_markers()", "the window does not read the arrange selection")
 calls(cues_script, "view.follow_marker(selected_count, follow_ids)", "the window does not follow one cue item")
-calls(cues_script, "rows_have(filtered, follow_id)", "a hidden cue still moves the list")
-calls(cues_script, "selected = { [follow_id] = true }", "the followed cue is not selected alone")
-calls(cues_script, "yielded_mark = marked", "live mode does not yield after a followed cue")
-calls(cues_script, "tab_name = follow_folder", "the tabs layout does not open the followed executor")
+calls(cues_script, "grid.rows_have(ui, filtered, follow_id)", "a hidden cue still moves the list")
+calls(cues_script, "state.selected = { [follow_id] = true }", "the followed cue is not selected alone")
+calls(cues_script, "state.yielded_mark = marked", "live mode does not yield after a followed cue")
+calls(cues_script, "state.tab_name = follow_folder", "the tabs layout does not open the followed executor")
 calls(cues_script, "scroll_target = follow_scroll", "the followed cue is not scrolled into view")
-local follow_body = slice(cues_script, "local follow_id = nil", "\n\t\tif live and marked ~= nil then")
+local follow_body = slice(cues_script, "local follow_id = nil", "\n\t\tif state.live and marked ~= nil then")
 if not follow_body then
 	fail("the window does not read the arrange selection")
 end
@@ -297,8 +308,8 @@ for _, forbidden in ipairs({ "host.jump_to", "host.apply_cue", "host.set_marker"
 		fail("the arrange follow changes playback or a marker")
 	end
 end
-calls(cues_script, "view.gradient_band", "the executor split does not use the band")
-calls(cues_script, "host.set_child_track_color", "the executor menu does not color a child track")
+calls(cues_script, "ui.view.gradient_band", "the executor split does not use the band")
+calls(cues_script, "ui.host.set_child_track_color", "the executor menu does not color a child track")
 calls(cues_script, "set_executor_color", "the executor menu does not color the folder")
 local track_script = assert(io.open("scripts/tcm-track-color.lua", "r"))
 local track_body = track_script:read("*a")
