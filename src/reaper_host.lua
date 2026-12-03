@@ -10,6 +10,7 @@ local buttons = require("theme_buttons")
 local cue_fields = require("cue_fields")
 local cue_links = require("cue_links")
 local project_scan = require("project_scan")
+local timeline = require("executor_timeline")
 local fade_undo = require("fade_undo")
 local tracks = require("executor_tracks")
 
@@ -51,6 +52,8 @@ local function new()
 		display_written = {},
 		hover_shown = false,
 		fade_drag = nil,
+		failed_notes = {},
+		note_notice = nil,
 	}
 	local patched_theme = nil
 	local theme_id_wait = 0
@@ -62,23 +65,116 @@ local function new()
 		return nil
 	end
 
-	local function capture()
-		if box.snapshot and not box.structure_dirty and (box.batch > 0 or box.snapshot.state == project_state()) then
-			return box.snapshot
+	local function restore_fields(cue, previous)
+		if not cue or not previous then
+			return
 		end
-		box.structure_dirty = false
-		local cues, items_by_key, folders, modes, program_item, duplicates, shared, moves = scan_project()
-		if box.batch == 0 and moves and #moves > 0 then
-			reaper.Undo_BeginBlock()
-			for _, move in ipairs(moves) do
+		cue.command = previous.command or ""
+		cue.cue_number = previous.cue_number or ""
+		cue.cue_name = previous.cue_name or ""
+		cue.cue_command = previous.cue_command or ""
+		cue.fade = previous.fade or ""
+		cue.delay = previous.delay or ""
+	end
+
+	local function rename_marker(cue)
+		local marker = nil
+		for _, candidate in ipairs(read_markers()) do
+			if candidate.id == cue.marker_id then
+				marker = candidate
+				break
+			end
+		end
+		if not marker then
+			return false
+		end
+		local ok, name = syntax.write_for({
+			executor = cue.folder or "",
+			command = cue.command or "",
+			cue_number = cue.cue_number or "",
+			cue_name = cue.cue_name or "",
+			cue_command = cue.cue_command or "",
+			fade = cue.fade or "",
+			delay = cue.delay or "",
+		}, syntax.choice(host.get_ext(SYNTAX_KEY)))
+		if not ok then
+			return false
+		end
+		return host.set_marker(cue.marker_id, marker.pos, name, marker.color or 0) and true or false
+	end
+
+	local function set_take_line(item, cue)
+		local take = reaper.GetActiveTake(item)
+		if not take then
+			return
+		end
+		reaper.GetSetMediaItemTakeInfo_String(take, "P_NAME", timeline.item_line(cue), true)
+	end
+
+	local function apply_note_moves(cues, items_by_key, moves)
+		local cue_for_item = {}
+		for _, cue in ipairs(cues) do
+			local item = items_by_key[cue.key]
+			if item then
+				cue_for_item[item] = cue
+			end
+		end
+		local pending = {}
+		for _, move in ipairs(moves or {}) do
+			local cue = cue_for_item[move.item]
+			if cue then
+				if box.failed_notes[move.item] == move.raw_notes then
+					restore_fields(cue, move.previous)
+					cue.link = "missing"
+				else
+					pending[#pending + 1] = { move = move, cue = cue }
+				end
+			end
+		end
+		if #pending == 0 then
+			return
+		end
+		reaper.Undo_BeginBlock()
+		local wrote_any = false
+		for _, entry in ipairs(pending) do
+			local move = entry.move
+			local cue = entry.cue
+			local ok = true
+			if move.changed and cue.link == "ok" then
+				ok = rename_marker(cue)
+				if not ok then
+					restore_fields(cue, move.previous)
+					cue.link = "missing"
+					box.failed_notes[move.item] = move.raw_notes
+					box.note_notice = "The marker write failed."
+				end
+			end
+			if ok then
+				box.failed_notes[move.item] = nil
 				if move.state ~= nil then
 					reaper.GetSetMediaItemInfo_String(move.item, cue_fields.state_key, move.state, true)
 				end
 				if move.notes ~= nil then
 					reaper.GetSetMediaItemInfo_String(move.item, "P_NOTES", move.notes, true)
 				end
+				if move.changed then
+					set_take_line(move.item, cue)
+				end
+				wrote_any = true
 			end
-			reaper.Undo_EndBlock("TCM Migrate", -1)
+		end
+		reaper.Undo_EndBlock("TCM Notes", -1)
+		return wrote_any
+	end
+
+	local function capture()
+		if box.snapshot and not box.structure_dirty and (box.batch > 0 or box.snapshot.state == project_state()) then
+			return box.snapshot
+		end
+		box.structure_dirty = false
+		local cues, items_by_key, folders, modes, program_item, duplicates, shared, moves = scan_project()
+		if box.batch == 0 and host.allows_write() then
+			apply_note_moves(cues, items_by_key, moves)
 		end
 		local markers = read_markers()
 		local marker_by_id = {}
@@ -207,6 +303,12 @@ local function new()
 
 	local function refuse_write()
 		return not host.allows_write()
+	end
+
+	function host.take_note_notice()
+		local notice = box.note_notice
+		box.note_notice = nil
+		return notice
 	end
 
 	function host.get_ext(key)

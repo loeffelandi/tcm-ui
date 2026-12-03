@@ -224,6 +224,10 @@ local function loop()
 		end
 		local t_rows = stamp()
 		ui.list_rows = rows
+		local note_notice = host.take_note_notice and host.take_note_notice()
+		if note_notice then
+			state.notice = note_notice
+		end
 		ui.row_menu_open = false
 		if not read_clock then
 			position = nil

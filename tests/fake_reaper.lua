@@ -12,6 +12,7 @@ local function new()
 	local ext = {}
 	local state = 1
 	local undo_open = 0
+	local undo_marks = {}
 	local selected_items = {}
 
 	local function bump()
@@ -263,6 +264,10 @@ local function new()
 	end
 
 	function reaper.SetProjectMarker3(_, id, _, pos, _, name, color)
+		if reaper.fail_next_set then
+			reaper.fail_next_set = false
+			return false
+		end
 		for _, marker in ipairs(markers) do
 			if marker.id == id then
 				marker.pos = pos
@@ -306,13 +311,18 @@ local function new()
 
 	function reaper.Undo_BeginBlock()
 		undo_open = undo_open + 1
+		undo_marks[undo_open] = state
 	end
 
 	function reaper.Undo_EndBlock(name, _)
+		local mark = undo_open > 0 and undo_marks[undo_open] or nil
 		if undo_open > 0 then
+			undo_marks[undo_open] = nil
 			undo_open = undo_open - 1
 		end
-		reaper.undo_blocks[#reaper.undo_blocks + 1] = name or ""
+		if mark == nil or state ~= mark then
+			reaper.undo_blocks[#reaper.undo_blocks + 1] = name or ""
+		end
 	end
 
 	function reaper.GetPlayState()

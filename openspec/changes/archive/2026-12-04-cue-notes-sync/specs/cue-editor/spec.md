@@ -26,11 +26,11 @@ When a cue item stores a marker id that no project marker has, the row MUST stay
 ## ADDED Requirements
 
 ### Requirement: The owning item notes carry the cue block
-A cue is keyed by its marker id. The first item that carries that id owns the notes. Those notes MUST list the marker id and the command, cue number, cue name, cue command, fade, and delay, one field on each line. A value MAY be empty. Lines that are not these fields MUST stay in their existing order.
+A cue is keyed by its marker id. The first item that carries that id owns the notes. Those notes MUST list the command, cue number, cue name, fade, and delay, one field on each line. A value MAY be empty. The notes MUST NOT list the marker id or the cue command. Lines that are not these fields MUST stay in their existing order.
 
 #### Scenario: The notes show the stored fields
 - **WHEN** a cue's marker id is 19, its command is Go, its cue number is 4, its cue name is hit, its fade is 2, and its delay is 0.5
-- **THEN** the owning item's notes list `marker=19`, `command=Go`, `cue_number=4`, `cue_name=hit`, `cue_command=`, `fade=2`, and `delay=0.5`
+- **THEN** the owning item's notes list `command=Go`, `cue_number=4`, `cue_name=hit`, `fade=2`, and `delay=0.5`, and do not list `marker=` or `cue_command=`
 
 #### Scenario: Other note text stays
 - **WHEN** the owning item's notes also contain the line "keep this"
@@ -49,7 +49,7 @@ A cue is keyed by its marker id. The first item that carries that id owns the no
 - **THEN** the other cue's notes and fade are unchanged
 
 ### Requirement: A cue-list edit updates that notes line
-Editing a cue's command, cue number, cue name, cue command, fade, or delay from the cue list MUST update that field's line on the owning item. Every other line MUST stay. A missing line MUST be added. The write MUST be part of that edit's undo and MUST NOT add a second step. The edit MUST NOT move the item or change the marker id.
+Editing a cue's command, cue number, cue name, fade, or delay from the cue list MUST update that field's line on the owning item. Editing the cue command MUST NOT add a cue command line. Every other line MUST stay. A missing line MUST be added. The write MUST be part of that edit's undo and MUST NOT add a second step. The edit MUST NOT move the item or change the marker id.
 
 #### Scenario: Fade becomes 2
 - **WHEN** the user sets the fade to 2 in the cue list and the notes contain "keep this"
@@ -79,7 +79,7 @@ The cue list MUST apply notes after they have been saved onto the owning item. T
 - **THEN** no undo step is added and the notes are not rewritten
 
 ### Requirement: An empty line clears and a missing line comes back
-An empty saved field line MUST clear that stored field. A field line that is absent while another field line is present MUST keep the stored field, and that line MUST be written back. The marker line MUST be written back as the owning marker id.
+An empty saved field line MUST clear that stored field. A field line that is absent while another field line is present MUST keep the stored field, and that line MUST be written back. A marker line in the notes MUST be removed and MUST NOT change which marker the cue owns.
 
 #### Scenario: An empty fade clears it
 - **WHEN** the user saves `fade=` on a cue whose marker name is `{Main} [fade=2]`
@@ -89,9 +89,9 @@ An empty saved field line MUST clear that stored field. A field line that is abs
 - **WHEN** the user saves the notes without a fade line and the stored fade is 2
 - **THEN** the stored fade is 2 and the notes contain `fade=2`
 
-#### Scenario: A different marker id is put back
+#### Scenario: A marker line is left out
 - **WHEN** the owning marker id is 19 and the user saves `marker=4`
-- **THEN** the notes contain `marker=19`, the cue still owns marker 19, and no marker is created or deleted
+- **THEN** the notes do not list `marker=`, the cue still owns marker 19, and no marker is created or deleted
 
 ### Requirement: Saving the notes is one undo
 A saved notes edit that changes a stored field MUST be one undo step named TCM Notes. That step MUST cover the stored fields, the marker name, the item line, and the notes. Undoing it MUST restore the previous notes and the previous fields together. A later refresh MUST NOT apply the undone edit again.
@@ -105,7 +105,7 @@ A saved notes edit that changes a stored field MUST be one undo step named TCM N
 - **THEN** the notes and the cue name are the previous values, and a refresh leaves them there
 
 ### Requirement: Notes with no field lines keep the cue
-When the owning notes contain none of the six field lines, a refresh MUST write the block from the stored fields and MUST keep the other text. The stored fields, the marker name, the marker id, and the item time MUST stay. The write MUST be one undo step named TCM Notes. A refresh that still finds none of the field lines MUST write the block again.
+When the owning notes contain none of the command, cue number, cue name, fade, or delay lines, a refresh MUST write the block from the stored fields and MUST keep the other text. The stored fields, the marker name, the marker id, and the item time MUST stay. The write MUST be one undo step named TCM Notes. A refresh that still finds none of the field lines MUST write the block again.
 
 #### Scenario: Empty notes get the block back
 - **WHEN** a cue's notes are "keep this" and the cue list refreshes
@@ -116,7 +116,7 @@ When the owning notes contain none of the six field lines, a refresh MUST write 
 - **THEN** the notes contain the cue block again and the cue fields are unchanged
 
 ### Requirement: A saved line uses the same field rules
-A saved cue number, fade, or delay MUST be stored with the same rules as a commit in that cell. A saved command MUST be empty or one of Go, Goto, Top, On, Off, and Kill. A cue name or cue command the marker syntax rejects MUST be left unchanged. A refused line MUST be written back, and every accepted line in that save MUST still be stored. No extra error is shown for a refused line.
+A saved cue number, fade, or delay MUST be stored with the same rules as a commit in that cell. A saved command MUST be empty or one of Go, Goto, Top, On, Off, and Kill. A cue name the marker syntax rejects MUST be left unchanged. A refused line MUST be written back, and every accepted line in that save MUST still be stored. No extra error is shown for a refused line. A cue command line MUST be removed and MUST NOT change the stored cue command.
 
 #### Scenario: A comma fade is stored as a point
 - **WHEN** the user saves `fade=2,50` on a cue whose marker name is `{Main}`
@@ -130,8 +130,12 @@ A saved cue number, fade, or delay MUST be stored with the same rules as a commi
 - **WHEN** the stored cue name is hit and the user saves a cue name that contains `{`
 - **THEN** the stored cue name is hit and the notes contain `cue_name=hit`
 
+#### Scenario: A cue command line is left out
+- **WHEN** the stored cue command is Top and the user saves `cue_command=Other`
+- **THEN** the stored cue command is Top and the notes do not list `cue_command=`
+
 ### Requirement: A failed marker write is not retried
-When the marker exists and its name cannot be written, the stored fields MUST stay unchanged, the saved notes MUST stay, and the row MUST be marked unlinked. The user MUST see that the marker write failed. A later refresh MUST NOT write again while the notes text is unchanged. A marker line that is not an existing marker id MUST NOT create a marker. The user sees the restored marker line and no error for that line.
+When the marker exists and its name cannot be written, the stored fields MUST stay unchanged, the saved notes MUST stay, and the row MUST be marked unlinked. The user MUST see that the marker write failed. A later refresh MUST NOT write again while the notes text is unchanged. A marker line MUST NOT create a marker, and the user sees no error for that line.
 
 #### Scenario: The marker name cannot be written
 - **WHEN** the user saves a new fade and the marker name cannot be written
@@ -143,4 +147,4 @@ When the marker exists and its name cannot be written, the stored fields MUST st
 
 #### Scenario: A negative marker line creates nothing
 - **WHEN** the owning marker id is 19 and the user saves `marker=-1`
-- **THEN** the notes contain `marker=19` and no marker is created
+- **THEN** the notes do not list `marker=`, the cue still owns marker 19, and no marker is created
