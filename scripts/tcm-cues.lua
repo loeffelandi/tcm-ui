@@ -254,9 +254,9 @@ local function field_cell(marker_id, key, value, hit)
 	end
 	local changed, text = cell(marker_id, key, value, -1)
 	watch(marker_id, token)
-	if edit_field[token] == "focus" then
+	if active[token] then
 		edit_field[token] = true
-	elseif edit_field[token] and not active[token] then
+	elseif edit_field[token] == true then
 		edit_field[token] = nil
 	end
 	return changed, text
@@ -314,12 +314,15 @@ function watch(marker_id, edit_token)
 	if not marker_id or not reaper.ImGui_IsItemClicked then
 		return
 	end
-	if reaper.ImGui_IsItemClicked(ctx, 0) then
+	if reaper.ImGui_IsItemClicked(ctx, 0) and not (edit_token and active[edit_token]) then
 		local was = selected[marker_id] == true
 		local gesture = click_gesture()
-		selected, anchor = view.apply_click(active_rows, selected, anchor, marker_id, gesture)
+		if not (gesture == "click" and was) then
+			selected, anchor = view.apply_click(active_rows, selected, anchor, marker_id, gesture)
+		end
 		clear_edits()
 		if gesture == "click" and was and edit_token then
+			anchor = marker_id
 			if tostring(edit_token):sub(-7) == "command" then
 				reaper.ImGui_OpenPopup(ctx, "cmd-" .. marker_id)
 			else
@@ -845,11 +848,12 @@ local function draw_rows(drawn, all_rows, show_executor, position, marked, do_sc
 			if edit_field[time_token] then
 				if edit_field[time_token] == "focus" and reaper.ImGui_SetKeyboardFocusHere then
 					reaper.ImGui_SetKeyboardFocusHere(ctx)
-					edit_field[time_token] = true
 				end
 				local time_value = view.time_text(row, position, live, marked)
 				local time_changed, time_text = cell(marker_id, "time", time_value, -1)
-				if edit_field[time_token] == true and not active[time_token] then
+				if active[time_token] then
+					edit_field[time_token] = true
+				elseif edit_field[time_token] == true then
 					edit_field[time_token] = nil
 				end
 				if time_changed then
@@ -895,7 +899,6 @@ local function draw_rows(drawn, all_rows, show_executor, position, marked, do_sc
 			if edit_field[delta_token] then
 				if edit_field[delta_token] == "focus" and reaper.ImGui_SetKeyboardFocusHere then
 					reaper.ImGui_SetKeyboardFocusHere(ctx)
-					edit_field[delta_token] = true
 				end
 				if countdown_tint and reaper.ImGui_Col_Text then
 					reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_Text(), imgui_color(row.executor_color))
@@ -904,7 +907,9 @@ local function draw_rows(drawn, all_rows, show_executor, position, marked, do_sc
 				if countdown_tint and reaper.ImGui_Col_Text then
 					reaper.ImGui_PopStyleColor(ctx)
 				end
-				if edit_field[delta_token] == true and not active[delta_token] then
+				if active[delta_token] then
+					edit_field[delta_token] = true
+				elseif edit_field[delta_token] == true then
 					edit_field[delta_token] = nil
 				end
 				if delta_changed then
@@ -939,9 +944,7 @@ local function draw_rows(drawn, all_rows, show_executor, position, marked, do_sc
 			next_cell(row, "Name")
 			local name_changed, name_text = field_cell(marker_id, "cue_name", row.cue_name or "", row.hit)
 			if name_changed then
-				commit("TCM Cue", function()
-					host.apply_cue_fields(marker_id, { cue_name = name_text })
-				end)
+				apply_patch(all_rows, marker_id, { cue_name = name_text })
 			end
 			next_cell(row, "Command")
 			local command_token = tostring(marker_id) .. "command"
