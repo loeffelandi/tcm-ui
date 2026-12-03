@@ -57,20 +57,23 @@ Alternative rejected: letting `project_scan` own the snapshot. The scan would ne
 The host domains use flat names next to `marker_landing` and `executor_timeline`. The window modules live in `src/cue_window/` because they form one unit and share `ui`; `require("cue_window.table")` resolves through the existing `src/?.lua` path with Lua's dot-to-slash rule. No package-path change.
 Alternative rejected: `cue_window_*.lua` flat names. The prefix is noise and the directory makes the unit visible.
 
-**6. Order: harness, hot paths, then split.**
-Implement after `repo-hygiene` (fake REAPER, parse pass) and `cue-list-frame-budget` (frame index, cached constants), so the split moves finished code instead of code that is about to change. Each stage below is a commit:
+**6. Order: foundation, fixes, hot paths, then split.**
+Implement after `repo-hygiene` (fake REAPER, parse pass), `cue-window-reliability` (edit sessions, undo helper), `cue-marker-consistency` (marker link state), and `cue-list-frame-budget` (frame index, cached constants), so the split moves finished code instead of code that is about to change. Each stage below is a commit:
 1. `cue_fields` and the colour move.
 2. `project_scan`.
 3. `arrange_follow`.
 4. `executor_tracks`.
 5. The host façade shrinks.
-6. `cue_window/state` and `cue_window/theme`.
-7. `cue_window/toolbar`.
-8. `cue_window/table`.
-9. `cue_window/menus` and the entry script.
+6. `cue_window/state`.
+7. `cue_window/theme`.
+8. `cue_window/input`.
+9. `cue_window/editing`.
+10. `cue_window/toolbar`.
+11. `cue_window/table`.
+12. `cue_window/menus` and the entry script.
 
 **7. Size targets are review triggers, not gates.**
-Entry under 350 lines, host façade under 500, each domain and window module under 400. A module that grows past its target is a signal to look at the boundary, not an automatic split.
+Entry under 350 lines, host façade under 500, each host domain under 400, each window module under 500. A module that grows past its target is a signal to look at the boundary, not an automatic split. If `table` passes 500, split the executor cell into its own module before splitting anything else.
 
 **8. Behaviour stays frozen.**
 The existing tests and the manual smoke list are the characterization. A stage that changes a rendered label, an undo name, a draw order, or a write order has changed behaviour and must stop. If a bug surfaces, record it and open a separate change.
@@ -85,7 +88,7 @@ The existing tests and the manual smoke list are the characterization. A stage t
 
 ## Migration Plan
 
-No data migration and no user-visible change. Each stage is independently revertable. The recommended sequence is `repo-hygiene` → `cue-list-frame-budget` → this change.
+No data migration and no user-visible change. Each stage is independently revertable. The recommended sequence is `repo-hygiene` → `cue-window-reliability` → `cue-marker-consistency` → `cue-list-frame-budget` → this change.
 
 ## Open Questions
 

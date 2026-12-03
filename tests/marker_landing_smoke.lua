@@ -82,7 +82,7 @@ local _, other = track_named("Other")
 local marker_id = host.add_marker(900, "folder-smoke", 0)
 reaper.Undo_BeginBlock()
 host.land_markers()
-reaper.Undo_EndBlock("TCM Marker zeigen", -1)
+reaper.Undo_EndBlock("TCM Show markers", -1)
 
 local item, track, track_name = find_item(marker_id)
 note(item ~= nil, "landed item")

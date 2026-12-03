@@ -49,9 +49,15 @@ local function offset_overlapping_items()
 	end
 end
 
-reaper.Undo_BeginBlock()
-host.land_markers()
-reaper.Undo_EndBlock("TCM Marker zeigen", -1)
+local undo = require("undo")
+if #host.list_markers() > 0 then
+	local ok, err = undo.run(reaper, "TCM Show markers", function()
+		return host.land_markers()
+	end)
+	if not ok then
+		error(err, 0)
+	end
+end
 hide_marker_lane()
 offset_overlapping_items()
 

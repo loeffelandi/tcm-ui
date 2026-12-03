@@ -3,6 +3,12 @@ local view = require("cue_list")
 local harness = require("harness")
 local fail, eq = harness.fail, harness.eq
 
+eq(view.edit_changed("Go", "Go"), false, "identical text is not a change")
+eq(view.edit_changed("", ""), false, "empty text is not a change")
+eq(view.edit_changed("1", "1 "), true, "whitespace is a change")
+eq(view.edit_changed("", " "), true, "a space is not the empty text")
+eq(view.edit_changed("Hero", "Villain"), true, "a different text is a change")
+
 
 local source = assert(io.open("src/cue_list.lua", "r"))
 local body = source:read("*a")
@@ -126,6 +132,11 @@ eq(view.first_shown({}), nil, "an empty list has no first cue")
 eq(view.first_shown({ { cue_name = "open" }, { marker_id = 4 } }), 4, "the first marker id skips a row without one")
 eq(view.first_shown({ { marker_id = -3 } }), -3, "a negative marker id is the first cue")
 
+eq(view.follow_marker(1, { 7 }), 7, "one selected cue item is followed")
+eq(view.follow_marker(1, {}), nil, "one selected non-cue item does not move the list")
+eq(view.follow_marker(2, { 7 }), nil, "a cue with another selected item is not followed")
+eq(view.follow_marker(1, { 7, 8 }), nil, "two cue items do not move the list")
+
 local click_rows = {
 	{ marker_id = 1, time = 2 },
 	{ marker_id = 2, time = 5 },
@@ -239,6 +250,18 @@ local function calls(body, needle, message)
 	end
 end
 
+local function slice(body, start_text, stop_text)
+	local start_at = body:find(start_text, 1, true)
+	if not start_at then
+		return nil
+	end
+	local stop_at = body:find(stop_text, start_at + #start_text, true)
+	if not stop_at then
+		return body:sub(start_at)
+	end
+	return body:sub(start_at, stop_at - 1)
+end
+
 local script = assert(io.open("scripts/tcm-cues.lua", "r"))
 local cues_script = script:read("*a")
 script:close()
@@ -258,6 +281,22 @@ calls(cues_script, "view.duplicate_times", "the cue cell does not warn on a dupl
 calls(cues_script, "view.time_clashes(host.list_cue_rows(), host.frame_rate())", "the toolbar does not read time clashes")
 calls(cues_script, "host.jump_to", "jump mode does not move the edit cursor")
 calls(cues_script, "view.apply_click", "row selection is not wired")
+calls(cues_script, "host.selected_cue_markers()", "the window does not read the arrange selection")
+calls(cues_script, "view.follow_marker(selected_count, follow_ids)", "the window does not follow one cue item")
+calls(cues_script, "rows_have(filtered, follow_id)", "a hidden cue still moves the list")
+calls(cues_script, "selected = { [follow_id] = true }", "the followed cue is not selected alone")
+calls(cues_script, "yielded_mark = marked", "live mode does not yield after a followed cue")
+calls(cues_script, "tab_name = follow_folder", "the tabs layout does not open the followed executor")
+calls(cues_script, "scroll_target = follow_scroll", "the followed cue is not scrolled into view")
+local follow_body = slice(cues_script, "local follow_id = nil", "\n\t\tif live and marked ~= nil then")
+if not follow_body then
+	fail("the window does not read the arrange selection")
+end
+for _, forbidden in ipairs({ "host.jump_to", "host.apply_cue", "host.set_marker", "SetEditCurPos" }) do
+	if follow_body:find(forbidden, 1, true) then
+		fail("the arrange follow changes playback or a marker")
+	end
+end
 calls(cues_script, "view.gradient_band", "the executor split does not use the band")
 calls(cues_script, "host.set_child_track_color", "the executor menu does not color a child track")
 calls(cues_script, "set_executor_color", "the executor menu does not color the folder")

@@ -13,6 +13,13 @@ if not root then
 end
 
 local host = require("reaper_host").new()
-reaper.Undo_BeginBlock()
-host.toggle_executor_mode()
-reaper.Undo_EndBlock("TCM Modus", -1)
+local undo = require("undo")
+local context = host.track_context()
+if context and context.folder ~= "" then
+	local ok, err = undo.run(reaper, "TCM Mode", function()
+		return host.toggle_executor_mode()
+	end)
+	if not ok then
+		error(err, 0)
+	end
+end

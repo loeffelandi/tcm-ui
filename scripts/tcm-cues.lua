@@ -19,8 +19,21 @@ if not reaper.ImGui_CreateContext then
 end
 
 local host = require("reaper_host").new()
+local undo = require("undo")
+local edits = require("edit_session")
 local editor = require("cue_editor")
 local view = require("cue_list")
+local bound_name = "project 0"
+if reaper.EnumProjects then
+	local project, path = reaper.EnumProjects(0, "")
+	if type(project) == "string" and type(path) ~= "string" then
+		project, path = path, project
+	end
+	if type(path) == "string" and path ~= "" then
+		bound_name = path:match("([^/\\]+)$") or path
+	end
+	host.bind_project(project, bound_name)
+end
 local colors = require("cue_color")
 local edit_color = colors.edit_color
 local native_from_imgui = colors.native_from_imgui
@@ -63,9 +76,16 @@ if ui_font then
 	reaper.ImGui_Attach(ctx, ui_font)
 end
 local buffers = {}
+local opened_with = {}
 local active = {}
 local edit_field = {}
 local edit_session = {}
+local field_apply = {}
+local notice = nil
+local edits_allowed = true
+local last_view_key = nil
+local TIME_FORM = "Time uses a number of seconds or hours:minutes:seconds:frames."
+local DELTA_FORM = "Delta uses a number of seconds or hours:minutes:seconds:frames."
 local selected = {}
 local anchor = nil
 local search_text = ""
@@ -77,6 +97,8 @@ local live = false
 local jump = false
 local tab_name = nil
 local scrolled_mark = nil
+local followed_marker = nil
+local yielded_mark = nil
 local rate_ready = false
 
 local commands = { "", "Go", "Goto", "Top", "On", "Off", "Kill" }
@@ -317,6 +339,7 @@ local function cell(marker_id, key, value, width, kind)
 	local was_active = active[token] == true
 	if not edit_session[token] then
 		buffers[token] = value or ""
+		opened_with[token] = value or ""
 		edit_session[token] = true
 	end
 	reaper.ImGui_SetNextItemWidth(ctx, width)
@@ -333,6 +356,7 @@ local function cell(marker_id, key, value, width, kind)
 		else
 			buffers[token] = new_value
 		end
+		edits.changed(token, buffers[token])
 	end
 	local text = buffers[token]
 	if now_active and enter_pressed() then
@@ -346,17 +370,21 @@ local function cell(marker_id, key, value, width, kind)
 			return false, text
 		end
 		buffers[token .. "#sent"] = nil
-		return true, text
+		return view.edit_changed(opened_with[token], text), text
 	end
 	return false, text
 end
 
 local function commit(label, fn)
-	reaper.Undo_BeginBlock()
-	host.begin_batch()
-	local ok_call, result = pcall(fn)
-	host.end_batch()
-	reaper.Undo_EndBlock(label, -1)
+	local ok_call, result = undo.run(reaper, label, function()
+		host.begin_batch()
+		local inner_ok, inner = pcall(fn)
+		host.end_batch()
+		if not inner_ok then
+			error(inner, 0)
+		end
+		return inner
+	end)
 	if not ok_call then
 		error(result, 0)
 	end
@@ -416,6 +444,9 @@ local function field_cell(marker_id, key, value, hit, kind)
 		watch(marker_id, token)
 		return false, value
 	end
+	if field_apply[token] then
+		edits.open(token, value or "", field_apply[token])
+	end
 	if edit_field[token] == "focus" and reaper.ImGui_SetKeyboardFocusHere then
 		reaper.ImGui_SetKeyboardFocusHere(ctx)
 	end
@@ -423,7 +454,7 @@ local function field_cell(marker_id, key, value, hit, kind)
 	watch(marker_id, token)
 	if active[token] then
 		edit_field[token] = true
-	elseif edit_field[token] == true then
+	elseif edit_field[token] == true and edits_allowed then
 		edit_field[token] = nil
 		edit_session[token] = nil
 	end
@@ -493,11 +524,43 @@ local menu_pending_rows
 local close_edits = false
 local open_edit = nil
 
-local function clear_edits()
-	for key in pairs(edit_field) do
-		edit_field[key] = nil
-		edit_session[key] = nil
+local function flush_one(token)
+	local text = buffers[token]
+	if text == nil or not edits.changed(token, text) then
+		edits.clear(token)
+		field_apply[token] = nil
+		edit_field[token] = nil
+		edit_session[token] = nil
+		return true
 	end
+	local _, applied, message = edits.take(token)
+	if not applied then
+		notice = message
+		edit_field[token] = true
+		edit_session[token] = true
+		return false
+	end
+	field_apply[token] = nil
+	edit_field[token] = nil
+	edit_session[token] = nil
+	notice = nil
+	return true
+end
+
+local function flush_bound()
+	local tokens = {}
+	for token in pairs(edit_field) do
+		tokens[#tokens + 1] = token
+	end
+	host.permit_flush(true)
+	local kept = false
+	for _, token in ipairs(tokens) do
+		if not flush_one(token) then
+			kept = true
+		end
+	end
+	host.permit_flush(false)
+	return not kept
 end
 
 local function settle_edits()
@@ -505,16 +568,18 @@ local function settle_edits()
 		return
 	end
 	local token = open_edit
-	local still = false
-	for key, value in pairs(edit_field) do
-		if value and active[key] then
-			still = true
-		else
-			edit_field[key] = nil
-			edit_session[key] = nil
+	local tokens = {}
+	for key in pairs(edit_field) do
+		if key ~= token then
+			tokens[#tokens + 1] = key
 		end
 	end
-	if not still and token then
+	host.permit_flush(true)
+	for _, key in ipairs(tokens) do
+		flush_one(key)
+	end
+	host.permit_flush(false)
+	if token then
 		edit_field[token] = "focus"
 	end
 	close_edits = false
@@ -541,7 +606,7 @@ function watch(marker_id, edit_token)
 		end
 		close_edits = true
 		open_edit = nil
-		if gesture == "click" and was and edit_token then
+		if edits_allowed and gesture == "click" and was and edit_token then
 			anchor = marker_id
 			if tostring(edit_token):sub(-7) == "command" then
 				command_open = marker_id
@@ -552,7 +617,7 @@ function watch(marker_id, edit_token)
 		end
 	end
 	local right = reaper.ImGui_MouseButton_Right and reaper.ImGui_MouseButton_Right() or 1
-	if reaper.ImGui_IsItemClicked(ctx, right) then
+	if edits_allowed and reaper.ImGui_IsItemClicked(ctx, right) then
 		menu_pending = marker_id
 		menu_pending_rows = active_rows
 	end
@@ -1129,6 +1194,15 @@ local function insert_ordered(list, row)
 	table.insert(list, at, row)
 end
 
+local function rows_have(rows, marker_id)
+	for _, row in ipairs(rows or {}) do
+		if row.marker_id == marker_id then
+			return true
+		end
+	end
+	return false
+end
+
 local function with_marked(filtered, rows, marked)
 	for _, row in ipairs(filtered) do
 		if row.marker_id == marked then
@@ -1157,7 +1231,7 @@ local function next_cell(row, column, played)
 	end
 end
 
-local function draw_rows(drawn, all_rows, show_executor, position, marked, do_scroll, table_id)
+local function draw_rows(drawn, all_rows, show_executor, position, marked, do_scroll, scroll_target, table_id)
 	active_rows = drawn
 	local track_only = show_executor == "track"
 	local show_track = show_executor == true or track_only
@@ -1248,20 +1322,34 @@ local function draw_rows(drawn, all_rows, show_executor, position, marked, do_sc
 				if edit_field[time_token] == "focus" and reaper.ImGui_SetKeyboardFocusHere then
 					reaper.ImGui_SetKeyboardFocusHere(ctx)
 				end
-				local time_value = time_label
-				local time_changed, time_text = cell(marker_id, "time", time_value, -1)
+				field_apply[time_token] = function(text)
+					local time = view.parse_clock(text, rate)
+					if not time then
+						return nil, TIME_FORM
+					end
+					commit("TCM Time", function()
+						host.apply_cue_time(marker_id, time)
+					end)
+					return true
+				end
+				edits.open(time_token, time_label, field_apply[time_token])
+				local time_changed, time_text = cell(marker_id, "time", time_label, -1)
 				if active[time_token] then
 					edit_field[time_token] = true
-				elseif edit_field[time_token] == true then
+				elseif edit_field[time_token] == true and edits_allowed then
 					edit_field[time_token] = nil
 					edit_session[time_token] = nil
 				end
-				if time_changed then
-					local time = view.parse_clock(time_text, rate)
-					if time then
-						commit("TCM Time", function()
-							host.apply_cue_time(marker_id, time)
-						end)
+				if time_changed and edits_allowed then
+					edits.changed(time_token, time_text)
+					local _, applied, message = edits.take(time_token)
+					if not applied then
+						notice = message or TIME_FORM
+						edit_field[time_token] = true
+						edit_session[time_token] = true
+						buffers[time_token] = time_text
+					else
+						notice = nil
 					end
 				end
 				watch(marker_id, time_token)
@@ -1301,19 +1389,34 @@ local function draw_rows(drawn, all_rows, show_executor, position, marked, do_sc
 				if edit_field[delta_token] == "focus" and reaper.ImGui_SetKeyboardFocusHere then
 					reaper.ImGui_SetKeyboardFocusHere(ctx)
 				end
+				field_apply[delta_token] = function(text)
+					local moved = view.time_from_delta(all_rows, marker_id, text, delta_mode, rate)
+					if not moved then
+						return nil, DELTA_FORM
+					end
+					commit("TCM Time", function()
+						host.apply_cue_time(marker_id, moved)
+					end)
+					return true
+				end
+				edits.open(delta_token, delta_value or "", field_apply[delta_token])
 				local delta_changed, delta_text = cell(marker_id, "delta", delta_value, -1)
 				if active[delta_token] then
 					edit_field[delta_token] = true
-				elseif edit_field[delta_token] == true then
+				elseif edit_field[delta_token] == true and edits_allowed then
 					edit_field[delta_token] = nil
 					edit_session[delta_token] = nil
 				end
-				if delta_changed then
-					local moved = view.time_from_delta(all_rows, marker_id, delta_text, delta_mode, rate)
-					if moved then
-						commit("TCM Time", function()
-							host.apply_cue_time(marker_id, moved)
-						end)
+				if delta_changed and edits_allowed then
+					edits.changed(delta_token, delta_text)
+					local _, applied, message = edits.take(delta_token)
+					if not applied then
+						notice = message or DELTA_FORM
+						edit_field[delta_token] = true
+						edit_session[delta_token] = true
+						buffers[delta_token] = delta_text
+					else
+						notice = nil
 					end
 				end
 				watch(marker_id, delta_token)
@@ -1352,21 +1455,7 @@ local function draw_rows(drawn, all_rows, show_executor, position, marked, do_sc
 			if #target_ids(all_rows, marker_id) > 1 then
 				cue_kind = "syntax"
 			end
-			local cue_changed, cue_text = field_cell(marker_id, "cue_number", row.cue_number or "", row.hit, cue_kind)
-			if not edit_field[cue_token] and reaper.ImGui_GetItemRectMin then
-				local others = view.duplicate_times(all_rows, marker_id)
-				local missing = view.missing_number(row)
-				if #others > 0 or missing then
-					local _, min_y = reaper.ImGui_GetItemRectMin(ctx)
-					local max_x, max_y = reaper.ImGui_GetItemRectMax(ctx)
-					paint_icon("warn", max_x - 16, min_y + 2, icon_idle())
-					if reaper.ImGui_IsMouseHoveringRect(ctx, max_x - 16, min_y, max_x, max_y) then
-						local tip = #others > 0 and view.duplicate_tip(row.cue_number, others, rate) or view.missing_tip()
-						reaper.ImGui_SetTooltip(ctx, tip)
-					end
-				end
-			end
-			if cue_changed then
+			field_apply[cue_token] = function(cue_text)
 				local ids = target_ids(all_rows, marker_id)
 				if #ids > 1 then
 					local wanted = {}
@@ -1382,18 +1471,42 @@ local function draw_rows(drawn, all_rows, show_executor, position, marked, do_sc
 					commit("TCM Number", function()
 						host.number_cues(chosen, cue_text)
 					end)
-				else
-					local cue_number = take_number(cue_token, cue_text, 3, row.cue_number)
-					if cue_number ~= nil then
-						commit("TCM Cue", function()
-							host.apply_cue_fields(marker_id, { cue_number = cue_number })
-						end)
+					return true
+				end
+				local cue_number = take_number(cue_token, cue_text, 3, row.cue_number)
+				if cue_number == nil then
+					return true
+				end
+				commit("TCM Cue", function()
+					host.apply_cue_fields(marker_id, { cue_number = cue_number })
+				end)
+				return true
+			end
+			local cue_changed, cue_text = field_cell(marker_id, "cue_number", row.cue_number or "", row.hit, cue_kind)
+			if not edit_field[cue_token] and reaper.ImGui_GetItemRectMin then
+				local others = view.duplicate_times(all_rows, marker_id)
+				local missing = view.missing_number(row)
+				if #others > 0 or missing then
+					local _, min_y = reaper.ImGui_GetItemRectMin(ctx)
+					local max_x, max_y = reaper.ImGui_GetItemRectMax(ctx)
+					paint_icon("warn", max_x - 16, min_y + 2, icon_idle())
+					if reaper.ImGui_IsMouseHoveringRect(ctx, max_x - 16, min_y, max_x, max_y) then
+						local tip = #others > 0 and view.duplicate_tip(row.cue_number, others, rate) or view.missing_tip()
+						reaper.ImGui_SetTooltip(ctx, tip)
 					end
 				end
 			end
+			if cue_changed and edits_allowed then
+				edits.changed(cue_token, cue_text)
+				local _, applied, message = edits.take(cue_token)
+				if not applied and message then
+					notice = message
+					edit_field[cue_token] = true
+				end
+			end
 			next_cell(row, "Name")
-			local name_changed, name_text = field_cell(marker_id, "cue_name", row.cue_name or "", row.hit)
-			if name_changed then
+			local name_token = id_text .. "cue_name"
+			field_apply[name_token] = function(name_text)
 				local ids = target_ids(all_rows, marker_id)
 				if #ids > 1 then
 					local wanted = {}
@@ -1409,10 +1522,20 @@ local function draw_rows(drawn, all_rows, show_executor, position, marked, do_sc
 					commit("TCM Rename", function()
 						host.rename_cues(chosen, name_text, "")
 					end)
-				else
-					commit("TCM Cue", function()
-						host.apply_cue_fields(marker_id, { cue_name = name_text })
-					end)
+					return true
+				end
+				commit("TCM Cue", function()
+					host.apply_cue_fields(marker_id, { cue_name = name_text })
+				end)
+				return true
+			end
+			local name_changed, name_text = field_cell(marker_id, "cue_name", row.cue_name or "", row.hit)
+			if name_changed and edits_allowed then
+				edits.changed(name_token, name_text)
+				local _, applied, message = edits.take(name_token)
+				if not applied and message then
+					notice = message
+					edit_field[name_token] = true
 				end
 			end
 			next_cell(row, "Command")
@@ -1436,23 +1559,35 @@ local function draw_rows(drawn, all_rows, show_executor, position, marked, do_sc
 			end
 			next_cell(row, "Fade")
 			local fade_token = id_text .. "fade"
-			local fade_changed, fade_text = field_cell(marker_id, "fade", row.fade or "", nil, "duration")
-			if fade_changed then
-				local fade_number = take_number(fade_token, fade_text, 2, row.fade)
-				if fade_number ~= nil then
-					apply_patch(all_rows, marker_id, { fade = fade_number })
+			field_apply[fade_token] = function(text)
+				local fade_number = take_number(fade_token, text, 2, row.fade)
+				if fade_number == nil then
+					return true
 				end
+				apply_patch(all_rows, marker_id, { fade = fade_number })
+				return true
+			end
+			local fade_changed, fade_text = field_cell(marker_id, "fade", row.fade or "", nil, "duration")
+			if fade_changed and edits_allowed then
+				edits.changed(fade_token, fade_text)
+				edits.take(fade_token)
 			end
 			next_cell(row, "Delay")
 			local delay_token = id_text .. "delay"
-			local delay_changed, delay_text = field_cell(marker_id, "delay", row.delay or "", nil, "duration")
-			if delay_changed then
-				local delay_number = take_number(delay_token, delay_text, 2, row.delay)
-				if delay_number ~= nil then
-					apply_patch(all_rows, marker_id, { delay = delay_number })
+			field_apply[delay_token] = function(text)
+				local delay_number = take_number(delay_token, text, 2, row.delay)
+				if delay_number == nil then
+					return true
 				end
+				apply_patch(all_rows, marker_id, { delay = delay_number })
+				return true
 			end
-			if do_scroll and marker_id == marked and reaper.ImGui_SetScrollHereY then
+			local delay_changed, delay_text = field_cell(marker_id, "delay", row.delay or "", nil, "duration")
+			if delay_changed and edits_allowed then
+				edits.changed(delay_token, delay_text)
+				edits.take(delay_token)
+			end
+			if do_scroll and marker_id == scroll_target and reaper.ImGui_SetScrollHereY then
 				reaper.ImGui_SetScrollHereY(ctx, 0.25)
 				scrolled_mark = marked
 			end
@@ -1488,7 +1623,7 @@ local function draw_rows(drawn, all_rows, show_executor, position, marked, do_sc
 		local clipper = row_clipper
 		reaper.ImGui_ListClipper_Begin(clipper, #drawn)
 		if do_scroll then
-			include_row(clipper, marked)
+			include_row(clipper, scroll_target)
 		end
 		include_row(clipper, command_open)
 		while reaper.ImGui_ListClipper_Step(clipper) do
@@ -1590,13 +1725,13 @@ function row_menu_body(all_rows)
 	local ids = view.menu_targets(menu_rows or all_rows, selected, menu_id)
 	if reaper.ImGui_MenuItem(ctx, "Add above", "", false) then
 		local time = view.insert_time(menu_rows or all_rows, menu_id, "above")
-		commit("TCM Event anlegen", function()
+		commit("TCM New cue", function()
 			host.insert_cue_at(menu_id, time)
 		end)
 	end
 	if reaper.ImGui_MenuItem(ctx, "Add below", "", false) then
 		local time = view.insert_time(menu_rows or all_rows, menu_id, "below")
-		commit("TCM Event anlegen", function()
+		commit("TCM New cue", function()
 			host.insert_cue_at(menu_id, time)
 		end)
 	end
@@ -1645,6 +1780,8 @@ end
 local theme_count = 0
 local font_pushed = false
 local window_open = false
+local last_error = nil
+local error_streak = 0
 
 local function close_frame()
 	if font_pushed then
@@ -1679,11 +1816,28 @@ local function loop()
 		window_flags = reaper.ImGui_WindowFlags_NoNavInputs()
 	end
 	local visible, open = reaper.ImGui_Begin(ctx, "TCM Cues", true, window_flags)
+	-- Begin returns true only while the window is expanded. This ReaImGui
+	-- already closes a collapsed frame, so End runs only for that true return.
+	window_open = visible == true
 	if visible then
-		window_open = true
 		if ui_font then
 			reaper.ImGui_PushFont(ctx, ui_font, 16)
 			font_pushed = true
+		end
+		local matches = host.project_matches()
+		if not matches then
+			flush_bound()
+		end
+		edits_allowed = matches
+		if last_error then
+			reaper.ImGui_Text(ctx, last_error)
+			last_error = nil
+		end
+		if not edits_allowed then
+			reaper.ImGui_Text(ctx, "This window edits " .. host.bound_label() .. ". Switch back to that project to edit.")
+		end
+		if notice then
+			reaper.ImGui_Text(ctx, notice)
 		end
 		local rows = host.list_cue_rows()
 		list_rows = rows
@@ -1694,6 +1848,24 @@ local function loop()
 		local track_name = context and context.name or ""
 		local marked = view.last_played(rows, position)
 		local filtered = view.visible(rows, search_text, filter_executor, executor, filter_track, track_name)
+		local follow_id = nil
+		if edits_allowed then
+			local selected_count, follow_ids = host.selected_cue_markers()
+			follow_id = view.follow_marker(selected_count, follow_ids)
+		end
+		local follow_scroll = nil
+		local follow_folder = nil
+		if follow_id == nil then
+			followed_marker = nil
+		elseif follow_id ~= followed_marker and rows_have(filtered, follow_id) then
+			followed_marker = follow_id
+			follow_folder = view.folder_of(filtered, follow_id)
+			selected = { [follow_id] = true }
+			anchor = follow_id
+			close_edits = true
+			open_edit = nil
+			follow_scroll = follow_id
+		end
 		if live and marked ~= nil then
 			filtered = with_marked(filtered, rows, marked)
 		end
@@ -1706,8 +1878,15 @@ local function loop()
 		local marked_row = marked and frame.at[marked] and frame.ordered[frame.at[marked]]
 		local marked_folder = marked_row and marked_row.folder or ""
 		local names = shown.folders
+		if follow_scroll ~= nil then
+			yielded_mark = marked
+		elseif yielded_mark ~= nil and yielded_mark ~= marked then
+			yielded_mark = nil
+		end
 		if layout == "tabs" then
-			if live and marked_folder ~= "" then
+			if follow_folder ~= nil then
+				tab_name = follow_folder
+			elseif live and marked_folder ~= "" and yielded_mark == nil then
 				tab_name = marked_folder
 			end
 			local known = false
@@ -1726,8 +1905,14 @@ local function loop()
 		end
 		if not live then
 			scrolled_mark = nil
+			yielded_mark = nil
 		end
+		local scroll_target = marked
 		local do_scroll = live and marked ~= nil and marked ~= scrolled_mark
+		if follow_scroll ~= nil then
+			do_scroll = true
+			scroll_target = follow_scroll
+		end
 
 		ensure_frame_rate()
 		icon_beside("search", "Search")
@@ -1745,6 +1930,18 @@ local function loop()
 		live_button()
 		jump_button()
 		right_tools()
+		local view_key = table.concat({
+			tostring(layout),
+			tostring(tab_name),
+			tostring(search_text),
+			filter_executor and "1" or "0",
+			filter_track and "1" or "0",
+			live and "1" or "0",
+		}, "\0")
+		if last_view_key and view_key ~= last_view_key then
+			flush_bound()
+		end
+		last_view_key = view_key
 
 		if layout == "neben" then
 			local width = reaper.ImGui_GetContentRegionAvail(ctx)
@@ -1756,7 +1953,7 @@ local function loop()
 				local column_width = count > 0 and (width / count) or width
 				if reaper.ImGui_BeginChild(ctx, "col" .. name, column_width, 0) then
 					executor_heading(frame, name, true)
-					draw_rows(shown.by_folder[name] or {}, frame, "track", position, marked, do_scroll, "cues-" .. name)
+					draw_rows(shown.by_folder[name] or {}, frame, "track", position, marked, do_scroll, scroll_target, "cues-" .. name)
 					reaper.ImGui_EndChild(ctx)
 				end
 				if column < count then
@@ -1772,9 +1969,12 @@ local function loop()
 					end
 					local tab_colors = push_tab_color(executor_color_of(frame, name))
 					if reaper.ImGui_BeginTabItem(ctx, name, nil, flags) then
-						tab_name = name
+						if tab_name ~= name then
+							flush_bound()
+							tab_name = name
+						end
 						executor_heading(frame, name, true)
-						draw_rows(shown.by_folder[name] or {}, frame, "track", position, marked, do_scroll, "cues-tab-" .. name)
+						draw_rows(shown.by_folder[name] or {}, frame, "track", position, marked, do_scroll, scroll_target, "cues-tab-" .. name)
 						reaper.ImGui_EndTabItem(ctx)
 					end
 					if tab_colors > 0 then
@@ -1784,16 +1984,16 @@ local function loop()
 				reaper.ImGui_EndTabBar(ctx)
 			end
 		else
-			draw_rows(filtered, frame, true, position, marked, do_scroll, "cues")
+			draw_rows(filtered, frame, true, position, marked, do_scroll, scroll_target, "cues")
 		end
 		settle_edits()
-		if menu_pending then
+		if edits_allowed and menu_pending then
 			reaper.ImGui_OpenPopup(ctx, "cue-row")
 			menu_id = menu_pending
 			menu_rows = menu_pending_rows
 			menu_pending = nil
 		end
-		if mark_popup(reaper.ImGui_BeginPopup(ctx, "cue-row")) then
+		if edits_allowed and mark_popup(reaper.ImGui_BeginPopup(ctx, "cue-row")) then
 			row_menu_open = true
 			row_menu_body(list_rows)
 			reaper.ImGui_EndPopup(ctx)
@@ -1816,7 +2016,7 @@ local function loop()
 			local flags = reaper.ImGui_FocusedFlags_RootAndChildWindows and reaper.ImGui_FocusedFlags_RootAndChildWindows() or 0
 			focused = reaper.ImGui_IsWindowFocused(ctx, flags)
 		end
-		if delete_chord() then
+		if edits_allowed and delete_chord() then
 			confirm_delete(selected_ids(list_rows))
 			hold_keys = true
 			steal_keys = false
@@ -1828,7 +2028,7 @@ local function loop()
 			anchor = view.first_shown(displayed)
 			hold_keys = true
 			steal_keys = false
-		elseif focused and not hold_keys and not was_holding then
+		elseif edits_allowed and focused and not hold_keys and not was_holding then
 			forward_main_shortcuts()
 			steal_keys = true
 		elseif focused and not hold_keys then
@@ -1836,11 +2036,19 @@ local function loop()
 		else
 			steal_keys = false
 		end
+	end
+	if not open then
+		flush_bound()
+		end_color_undo()
+	end
+	if window_open then
 		reaper.ImGui_End(ctx)
 		window_open = false
 	end
-	reaper.ImGui_PopStyleColor(ctx, theme_count)
-	theme_count = 0
+	if theme_count > 0 then
+		reaper.ImGui_PopStyleColor(ctx, theme_count)
+		theme_count = 0
+	end
 	if open then
 		reaper.defer(guarded)
 	end
@@ -1848,22 +2056,28 @@ end
 
 guarded = function()
 	local ok, err = xpcall(loop, debug.traceback)
-	if not ok then
-		close_frame()
-		local message = tostring(err)
-		if reaper.ShowConsoleMsg then
-			reaper.ShowConsoleMsg(message .. "\n")
-		end
-		if reaper.MB then
-			reaper.MB(message, "TCM-UI", 0)
-		end
-		local folder = reaper.GetResourcePath() .. "/Scripts/TCM-UI"
-		local file = io.open(folder .. "/tcm-cues-err.txt", "w")
-		if file then
-			file:write(message)
-			file:close()
-		end
+	if ok then
+		error_streak = 0
+		return
 	end
+	end_color_undo()
+	close_frame()
+	local message = tostring(err)
+	last_error = message
+	local folder = reaper.GetResourcePath() .. "/Scripts/TCM-UI"
+	local file = io.open(folder .. "/tcm-cues-err.txt", "w")
+	if file then
+		file:write(message)
+		file:close()
+	end
+	error_streak = error_streak + 1
+	if error_streak >= 3 then
+		if reaper.MB then
+			reaper.MB("The cue list stopped.\n\n" .. message, "TCM-UI", 0)
+		end
+		return
+	end
+	reaper.defer(guarded)
 end
 
 reaper.defer(guarded)

@@ -10,6 +10,10 @@ local colors = require("cue_color")
 local frames = require("project_frame_rate")
 local syntax = require("marker_syntax")
 local buttons = require("theme_buttons")
+local cue_fields = require("cue_fields")
+local project_scan = require("project_scan")
+local arrange = require("arrange_follow")
+local fade_undo = require("fade_undo")
 
 local function text_result(first, second)
 	if type(second) == "string" and second ~= "" then
@@ -21,157 +25,29 @@ local function text_result(first, second)
 	return ""
 end
 
-local function item_guid(item)
-	local first, second = reaper.GetSetMediaItemInfo_String(item, "GUID", "", false)
-	local guid = text_result(first, second)
-	if guid ~= "" then
-		return guid
-	end
-	return tostring(item)
-end
-
-local function track_name(track)
-	local first, second = reaper.GetTrackName(track)
-	local name = text_result(first, second)
-	if name ~= "" then
-		return name
-	end
-	return ""
-end
-
-local NOTE_KEYS = { "command", "cue_number", "cue_name", "cue_command", "fade", "delay" }
-
-local function encode_notes(fields, marker_id)
-	local lines = {}
-	if marker_id ~= nil then
-		lines[#lines + 1] = "marker=" .. tostring(marker_id)
-	end
-	for _, key in ipairs(NOTE_KEYS) do
-		local value = tostring(fields[key] or ""):gsub("\n", " ")
-		lines[#lines + 1] = key .. "=" .. value
-	end
-	return table.concat(lines, "\n")
-end
+local item_guid = project_scan.item_guid
+local track_name = project_scan.track_name
 
 local function notes_are_cue(fields)
-	return fields.cue_name ~= nil or fields.command ~= nil or fields.cue_number ~= nil
-end
-
-local function native_color(value)
-	local color = math.floor(tonumber(value) or 0)
-	if color < 0 then
-		color = color + 4294967296
-	end
-	return color
+	return cue_fields.is_cue(fields)
 end
 
 local function custom_color(value)
-	local color = native_color(value)
-	if color < 16777216 then
-		return 0
-	end
-	return color
+	return colors.custom_color(value)
 end
 
 local function store_color(color)
-	color = native_color(color)
-	if color == 0 then
-		return 0
-	end
-	local rgb = color % 16777216
-	if rgb == 0 then
-		return 16777216
-	end
-	if color < 16777216 then
-		return color + 16777216
-	end
-	return color
+	return colors.store_color(color)
 end
 
-local function item_notes(item, value)
-	if value == nil then
-		local first, second = reaper.GetSetMediaItemInfo_String(item, "P_NOTES", "", false)
-		return text_result(first, second)
-	end
-	reaper.GetSetMediaItemInfo_String(item, "P_NOTES", value, true)
-end
-
-local ITEM_STATE = "P_EXT:TCM"
 local MODE_STATE = "P_EXT:TCM_MODE"
-local KNOWN_NOTE = {
-	marker = true,
-	command = true,
-	cue_number = true,
-	cue_name = true,
-	cue_command = true,
-	fade = true,
-	delay = true,
-}
-
-local function classify_notes(text)
-	local fields = {}
-	local marker_id = nil
-	local other = {}
-	local cue = false
-	text = tostring(text or "")
-	if text == "" then
-		return fields, marker_id, "", false
-	end
-	local lines = {}
-	for line in (text .. "\n"):gmatch("(.-)\n") do
-		lines[#lines + 1] = line
-	end
-	if text:sub(-1) == "\n" and lines[#lines] == "" then
-		lines[#lines] = nil
-	end
-	for _, line in ipairs(lines) do
-		local key, value = line:match("^([^=]+)=(.*)$")
-		if key and KNOWN_NOTE[key] then
-			cue = true
-			if key == "marker" then
-				marker_id = tonumber(value)
-			else
-				fields[key] = value or ""
-			end
-		else
-			other[#other + 1] = line
-		end
-	end
-	return fields, marker_id, table.concat(other, "\n"), cue
-end
-
-local function item_state(item, value)
-	if value == nil then
-		local first, second = reaper.GetSetMediaItemInfo_String(item, ITEM_STATE, "", false)
-		return text_result(first, second)
-	end
-	reaper.GetSetMediaItemInfo_String(item, ITEM_STATE, value, true)
-end
 
 local function write_cue_fields(item, fields, marker_id)
-	item_state(item, encode_notes(fields, marker_id))
-	local note_fields, _, other, cue = classify_notes(item_notes(item))
-	if cue and notes_are_cue(note_fields) then
-		item_notes(item, other)
-	end
+	cue_fields.write(item, fields, marker_id)
 end
 
 local function read_cue_fields(item)
-	local ext_fields, ext_marker, _, ext_cue = classify_notes(item_state(item))
-	if ext_cue and notes_are_cue(ext_fields) then
-		local note_fields, _, other, note_cue = classify_notes(item_notes(item))
-		if note_cue and notes_are_cue(note_fields) then
-			item_notes(item, other)
-		end
-		return ext_fields, ext_marker
-	end
-	local fields, marker_id, other, cue = classify_notes(item_notes(item))
-	if cue and notes_are_cue(fields) then
-		item_state(item, encode_notes(fields, marker_id))
-		item_notes(item, other)
-		return fields, marker_id
-	end
-	return nil, nil
+	return cue_fields.read(item)
 end
 
 local function track_mode(track, value)
@@ -204,44 +80,7 @@ local function show_mode_icon(track, mode)
 	end
 end
 
-local function fade_number(value)
-	local fade = tonumber(value)
-	if not fade or fade ~= fade or fade < 0 then
-		return 0
-	end
-	return fade
-end
-
-local function fade_text(seconds)
-	local text = string.format("%.3f", tonumber(seconds) or 0)
-	text = text:gsub("0+$", ""):gsub("%.$", "")
-	if text == "" or text == "-" then
-		return "0"
-	end
-	return text
-end
-
-local function source_type(source)
-	if not source or not reaper.GetMediaSourceType then
-		return ""
-	end
-	local kind = reaper.GetMediaSourceType(source, "")
-	if type(kind) == "string" then
-		return kind
-	end
-	return ""
-end
-
-local function video_item(item)
-	if not reaper.GetActiveTake or not reaper.GetMediaItemTake_Source then
-		return false
-	end
-	local take = reaper.GetActiveTake(item)
-	if not take then
-		return false
-	end
-	return source_type(reaper.GetMediaItemTake_Source(take)) == "VIDEO"
-end
+local fade_number = arrange.fade_number
 
 local function program_end_from(item)
 	if not item then
@@ -305,146 +144,12 @@ local function name_track(track, name)
 	reaper.GetSetMediaTrackInfo_String(track, "P_NAME", name, true)
 end
 
-local function assign_tracks(rows)
-	local depth = 0
-	local stack = {}
-	local open = {}
-	local folders = {}
-	local roles = {}
-	for index, row in ipairs(rows or {}) do
-		local delta = tonumber(row.depth) or 0
-		local role = nil
-		if depth <= 0 and delta > 0 then
-			local folder = { name = row.name, index = row.index, track = row.track, children = {} }
-			folders[#folders + 1] = folder
-			role = { folder = row.name, subtrack = "" }
-			for _ = 1, delta do
-				stack[#stack + 1] = row.name
-				open[#open + 1] = folder
-			end
-		elseif depth > 0 then
-			local folder = open[1]
-			role = { folder = stack[1], subtrack = row.name }
-			if folder then
-				folder.children[#folder.children + 1] = {
-					name = row.name,
-					index = row.index,
-					depth = delta,
-					track = row.track,
-				}
-			end
-			if delta > 0 then
-				for _ = 1, delta do
-					stack[#stack + 1] = row.name
-					open[#open + 1] = folder
-				end
-			end
-		end
-		roles[index] = role
-		if delta < 0 then
-			local close = -delta
-			while close > 0 and #stack > 0 do
-				stack[#stack] = nil
-				open[#open] = nil
-				close = close - 1
-			end
-		end
-		depth = depth + delta
-		if depth < 0 then
-			depth = 0
-		end
-	end
-	return roles, folders
-end
-
 local function read_markers()
-	local list = {}
-	local index = 0
-	while true do
-		local retval, isrgn, pos, _, name, id, color = reaper.EnumProjectMarkers3(0, index)
-		if retval == 0 then
-			break
-		end
-		if not isrgn then
-			list[#list + 1] = { id = id, pos = pos, name = name, color = color }
-		end
-		index = index + 1
-	end
-	return list
+	return project_scan.read_markers()
 end
 
 local function scan_project()
-	local rows = {}
-	local count = reaper.CountTracks(0)
-	for index = 0, count - 1 do
-		local track = reaper.GetTrack(0, index)
-		rows[#rows + 1] = {
-			index = index,
-			track = track,
-			name = track_name(track),
-			depth = reaper.GetMediaTrackInfo_Value(track, "I_FOLDERDEPTH") or 0,
-		}
-	end
-	local roles, folders = assign_tracks(rows)
-	local cues = {}
-	local items_by_key = {}
-	local folder_color = {}
-	local modes = {}
-	local program_item = nil
-	for index, row in ipairs(rows) do
-		local role = roles[index]
-		local pending = {}
-		local n_items = reaper.CountTrackMediaItems(row.track)
-		for item_index = 0, n_items - 1 do
-			local item = reaper.GetTrackMediaItem(row.track, item_index)
-			if not program_item and video_item(item) and not timeline.timecode_track(row.name) then
-				program_item = item
-			end
-			local fields, marker_id = read_cue_fields(item)
-			if fields and notes_are_cue(fields) then
-				pending[#pending + 1] = {
-					item = item,
-					fields = fields,
-					marker_id = marker_id,
-				}
-			end
-		end
-		if not role and #pending > 0 then
-			folders[#folders + 1] = { name = row.name, index = row.index, track = row.track, children = {} }
-			role = { folder = row.name, subtrack = "" }
-		end
-		if role then
-			if role.subtrack == "" then
-				folder_color[role.folder] = custom_color(reaper.GetMediaTrackInfo_Value(row.track, "I_CUSTOMCOLOR"))
-				modes[role.folder] = track_mode(row.track)
-			end
-			local executor_color = folder_color[role.folder] or 0
-			local track_color = custom_color(reaper.GetMediaTrackInfo_Value(row.track, "I_CUSTOMCOLOR"))
-			for _, pending_item in ipairs(pending) do
-				local fields = pending_item.fields
-				local key = item_guid(pending_item.item)
-				cues[#cues + 1] = {
-					key = key,
-					time = reaper.GetMediaItemInfo_Value(pending_item.item, "D_POSITION"),
-					marker_id = pending_item.marker_id,
-					id_text = tostring(pending_item.marker_id or ""),
-					folder = role.folder,
-					subtrack = role.subtrack,
-					command = fields.command,
-					cue_number = fields.cue_number,
-					cue_name = fields.cue_name,
-					cue_command = fields.cue_command,
-					fade = fields.fade,
-					delay = fields.delay,
-					cue_color = custom_color(reaper.GetMediaItemInfo_Value(pending_item.item, "I_CUSTOMCOLOR")),
-					executor_color = executor_color,
-					track_color = track_color,
-				}
-				items_by_key[key] = pending_item.item
-			end
-		end
-	end
-	return cues, items_by_key, folders, modes, program_item
+	return project_scan.scan(track_mode)
 end
 
 local function ensure_folder(entry)
@@ -486,6 +191,13 @@ local function new()
 		for _, marker in ipairs(markers) do
 			marker_by_id[marker.id] = marker
 		end
+		local cue_by_item = {}
+		for _, cue in ipairs(cues) do
+			local item = items_by_key[cue.key]
+			if item ~= nil then
+				cue_by_item[item] = cue.marker_id
+			end
+		end
 		local ordered = {}
 		for index, cue in ipairs(cues) do
 			ordered[index] = cue
@@ -503,6 +215,7 @@ local function new()
 			cues = cues,
 			ordered = ordered,
 			items_by_key = items_by_key,
+			cue_by_item = cue_by_item,
 			markers = markers,
 			marker_by_id = marker_by_id,
 			folders = folders,
@@ -550,6 +263,54 @@ local function new()
 		end
 	end
 
+	local bound_project = nil
+	local bound_label = "project 0"
+	local flush_permit = false
+	local fade_drag = fade_undo.new()
+	local fade_clock = 0
+
+	function host.bind_project(handle, label)
+		bound_project = handle
+		if label and label ~= "" then
+			bound_label = label
+		end
+	end
+
+	function host.bound_label()
+		return bound_label
+	end
+
+	function host.permit_flush(on)
+		flush_permit = on and true or false
+	end
+
+	function host.project_matches()
+		if bound_project == nil or not reaper.EnumProjects then
+			return true
+		end
+		local active = reaper.EnumProjects(-1, "")
+		return active == bound_project
+	end
+
+	function host.allows_write()
+		if flush_permit then
+			return true
+		end
+		return host.project_matches()
+	end
+
+	local function now_seconds()
+		if reaper.time_precise then
+			return reaper.time_precise()
+		end
+		fade_clock = fade_clock + 1
+		return fade_clock / 30
+	end
+
+	local function refuse_write()
+		return not host.allows_write()
+	end
+
 	function host.get_ext(key)
 		local found, value = reaper.GetProjExtState(0, SECTION, key)
 		if found == 1 or found == true then
@@ -559,6 +320,9 @@ local function new()
 	end
 
 	function host.set_ext(key, value)
+		if refuse_write() then
+			return
+		end
 		reaper.SetProjExtState(0, SECTION, key, value or "")
 	end
 
@@ -567,12 +331,18 @@ local function new()
 	end
 
 	function host.set_marker(id, pos, name, color)
+		if refuse_write() then
+			return
+		end
 		reaper.SetProjectMarker3(0, id, false, pos, 0, name, color or 0)
 		remember_marker(id, pos, name, color or 0)
 		invalidate()
 	end
 
 	function host.add_marker(pos, name, color)
+		if refuse_write() then
+			return
+		end
 		local id = reaper.AddProjectMarker2(0, false, pos, 0, name, -1, color or 0)
 		remember_marker(id, pos, name, color or 0)
 		invalidate()
@@ -592,10 +362,16 @@ local function new()
 	end
 
 	function host.set_edit_cursor(pos)
+		if refuse_write() then
+			return
+		end
 		reaper.SetEditCurPos(pos, true, false)
 	end
 
 	function host.jump_to(pos)
+		if refuse_write() then
+			return
+		end
 		reaper.SetEditCurPos(tonumber(pos) or 0, true, true)
 	end
 
@@ -609,6 +385,9 @@ local function new()
 	end
 
 	function host.set_frame_rate(rate)
+		if refuse_write() then
+			return
+		end
 		local plan = frames.plan(rate)
 		if not plan or not reaper.SNM_SetIntConfigVar then
 			return false
@@ -691,6 +470,9 @@ local function new()
 	end
 
 	function host.add_cue_item(track_index, position, fields)
+		if refuse_write() then
+			return
+		end
 		local item = create_cue_item(track_index, position, fields)
 		invalidate()
 		local snap = capture()
@@ -699,6 +481,9 @@ local function new()
 	end
 
 	function host.land_markers()
+		if refuse_write() then
+			return
+		end
 		invalidate()
 		local snap = capture()
 		local linked = {}
@@ -756,22 +541,19 @@ local function new()
 	end
 
 	function host.follow_marker_positions()
+		if refuse_write() then
+			return
+		end
 		local state = project_state()
 		if followed_state ~= nil and followed_state == state then
 			return {}
 		end
 		local snap = capture()
-		local links = {}
-		for _, cue in ipairs(snap.cues) do
-			if cue.marker_id ~= nil then
-				links[#links + 1] = { marker_id = cue.marker_id, position = cue.time }
-			end
-		end
 		local marker_colors = {}
 		for _, marker in ipairs(snap.markers) do
 			marker_colors[marker.id] = marker.color
 		end
-		local updates = landing.follow(links, snap.markers)
+		local updates = arrange.marker_updates(snap.cues, snap.markers)
 		for _, update in ipairs(updates) do
 			host.set_marker(update.marker_id, update.time, update.name, marker_colors[update.marker_id] or 0)
 		end
@@ -781,76 +563,74 @@ local function new()
 	end
 
 	function host.follow_cue_items()
+		if refuse_write() then
+			return
+		end
+		local now = now_seconds()
 		local state = project_state()
 		if display_state ~= nil and display_state == state then
+			if fade_drag.step(false, now) == "end" and reaper.Undo_EndBlock then
+				reaper.Undo_EndBlock("TCM Fade", -1)
+			end
 			return
 		end
 		local snap = capture()
 		local ending = program_end_from(snap.program_item)
-		local planned = lengths_for(snap.cues, snap.modes, ending)
-		local groups = {}
-		for _, cue in ipairs(snap.cues) do
-			local folder = cue.folder or ""
-			groups[folder] = groups[folder] or {}
-			local list = groups[folder]
-			list[#list + 1] = cue
-		end
+		local measured = {}
 		for _, cue in ipairs(snap.cues) do
 			local item = snap.items_by_key[cue.key]
 			if item then
-				local want = planned[cue.key] or 0.5
-				local current_length = reaper.GetMediaItemInfo_Value(item, "D_LENGTH") or 0
-				local current_fadein = reaper.GetMediaItemInfo_Value(item, "D_FADEINLEN") or 0
-				local last = display_written[cue.key]
-				local planned_after = want
-				local length_moved = last and math.abs(current_length - last.length) > 0.0005
-				local fade_moved = last and math.abs(current_fadein - last.fadein) > 0.0005
-				if fade_moved and not length_moved then
-					local folder = cue.folder or ""
-					local copy = {}
-					local position = nil
-					for index, other in ipairs(groups[folder] or {}) do
-						if other.key == cue.key then
-							position = index
-							local clone = {}
-							for key, value in pairs(other) do
-								clone[key] = value
-							end
-							clone.fade = fade_text(current_fadein)
-							copy[index] = clone
-						else
-							copy[index] = other
-						end
-					end
-					local again = timeline.item_lengths(copy, snap.modes[folder], ending)
-					if position and again[position] then
-						planned_after = again[position]
-					end
-				end
-				local step = timeline.display_step({
-					length = current_length,
-					fadein = current_fadein,
-					planned = want,
-					planned_after = planned_after,
-					fade = fade_number(cue.fade),
-					stored_fade = cue.fade,
-					last_length = last and last.length or nil,
-					last_fadein = last and last.fadein or nil,
-					marker_id = cue.marker_id,
-				})
-				if step.kind == "fade" and cue.marker_id ~= nil then
-					local text = fade_text(step.fade)
-					if text ~= tostring(cue.fade or "") then
-						host.apply_cue_fields(cue.marker_id, { fade = text })
-					end
-				end
-				set_item_length(item, step.length)
-				set_item_fadein(item, step.fadein)
-				display_written[cue.key] = { length = step.length, fadein = step.fadein }
+				measured[cue.key] = {
+					length = reaper.GetMediaItemInfo_Value(item, "D_LENGTH") or 0,
+					fadein = reaper.GetMediaItemInfo_Value(item, "D_FADEINLEN") or 0,
+				}
 			end
+		end
+		local actions = arrange.item_steps(snap.cues, snap.modes, ending, measured, display_written)
+		local fade_changed = false
+		for _, action in ipairs(actions) do
+			if action.write_fade then
+				fade_changed = true
+			end
+		end
+		local phase = fade_drag.step(fade_changed, now)
+		if phase == "begin" and reaper.Undo_BeginBlock then
+			reaper.Undo_BeginBlock()
+		end
+		for _, action in ipairs(actions) do
+			local item = snap.items_by_key[action.key]
+			if action.write_fade then
+				local marker_id = action.step.marker_id
+				if marker_id ~= nil then
+					host.apply_cue_fields(marker_id, { fade = action.write_fade })
+				end
+			end
+			set_item_length(item, action.step.length)
+			set_item_fadein(item, action.step.fadein)
+			display_written[action.key] = { length = action.step.length, fadein = action.step.fadein }
+		end
+		if phase == "end" and reaper.Undo_EndBlock then
+			reaper.Undo_EndBlock("TCM Fade", -1)
 		end
 		host.apply_executor_icons()
 		display_state = project_state()
+	end
+
+	function host.selected_cue_markers()
+		if not reaper.CountSelectedMediaItems or not reaper.GetSelectedMediaItem then
+			return 0, {}
+		end
+		local snap = capture()
+		local count = reaper.CountSelectedMediaItems(0) or 0
+		local ids = {}
+		for index = 0, count - 1 do
+			local item = reaper.GetSelectedMediaItem(0, index)
+			local marker_id = item and snap.cue_by_item and snap.cue_by_item[item] or nil
+			if marker_id ~= nil then
+				ids[#ids + 1] = marker_id
+			end
+		end
+		return count, ids
 	end
 
 	function host.apply_executor_icons()
@@ -863,6 +643,9 @@ local function new()
 	end
 
 	function host.toggle_executor_mode()
+		if refuse_write() then
+			return
+		end
 		local context = host.track_context()
 		if not context or context.folder == "" then
 			return nil
@@ -906,7 +689,7 @@ local function new()
 			end
 			return
 		end
-		reaper.TrackCtl_SetToolTip(timeline.hover_text(cue):gsub("%%", "%%%%"), x, y, true)
+		reaper.TrackCtl_SetToolTip(arrange.hover_text(cue):gsub("%%", "%%%%"), x, y, true)
 		hover_shown = true
 	end
 
@@ -929,6 +712,9 @@ local function new()
 	end
 
 	function host.set_syntax(value)
+		if refuse_write() then
+			return
+		end
 		if value ~= "ma2" and value ~= "ma3" then
 			return false
 		end
@@ -995,6 +781,9 @@ local function new()
 	end
 
 	function host.create_cue_at_cursor()
+		if refuse_write() then
+			return
+		end
 		local context = host.track_context()
 		local cues = context and executor_cues(context.folder) or nil
 		local planned = editor.plan_new(context, reaper.GetCursorPosition(), host.syntax(), cues)
@@ -1034,6 +823,9 @@ local function new()
 	end
 
 	function host.apply_cue_fields(marker_id, patch)
+		if refuse_write() then
+			return
+		end
 		local cue, item = cue_by_marker(marker_id)
 		local marker = marker_record(marker_id)
 		local stored = marker and marker.name or ""
@@ -1059,6 +851,9 @@ local function new()
 	end
 
 	function host.rename_cues(cues, text, interval)
+		if refuse_write() then
+			return
+		end
 		local planned = editor.rename(cues, text, interval)
 		host.begin_batch()
 		for _, row in ipairs(planned) do
@@ -1071,6 +866,9 @@ local function new()
 	end
 
 	function host.number_cues(cues, syntax)
+		if refuse_write() then
+			return
+		end
 		local planned = editor.number_cues(cues, syntax)
 		host.begin_batch()
 		for _, row in ipairs(planned) do
@@ -1083,6 +881,9 @@ local function new()
 	end
 
 	function host.set_cue_color(marker_id, color)
+		if refuse_write() then
+			return
+		end
 		local cue, item = cue_by_marker(marker_id)
 		local marker = marker_record(marker_id)
 		if not cue or not marker then
@@ -1097,6 +898,9 @@ local function new()
 	end
 
 	function host.set_executor_color(folder_name, color)
+		if refuse_write() then
+			return
+		end
 		local stored = store_color(color)
 		local track = nil
 		for _, folder in ipairs(capture().folders) do
@@ -1124,6 +928,9 @@ local function new()
 	end
 
 	function host.set_child_track_color(folder_name, child_name, color)
+		if refuse_write() then
+			return
+		end
 		if folder_name == "" or child_name == "" then
 			return false
 		end
@@ -1154,6 +961,9 @@ local function new()
 	end
 
 	function host.set_selected_track_color(color)
+		if refuse_write() then
+			return
+		end
 		local context = host.track_context()
 		if not context then
 			return false
@@ -1180,6 +990,9 @@ local function new()
 	end
 
 	function host.insert_cue_at(marker_id, time)
+		if refuse_write() then
+			return
+		end
 		local cue, item = cue_by_marker(marker_id)
 		if not cue or not item or time == nil then
 			return nil
@@ -1224,6 +1037,9 @@ local function new()
 	end
 
 	function host.delete_cue(marker_id)
+		if refuse_write() then
+			return
+		end
 		local _, item = cue_by_marker(marker_id)
 		if item then
 			local track = reaper.GetMediaItem_Track(item)
@@ -1248,6 +1064,9 @@ local function new()
 	end
 
 	function host.apply_cue_time(marker_id, time)
+		if refuse_write() then
+			return
+		end
 		local _, item = cue_by_marker(marker_id)
 		local marker = marker_record(marker_id)
 		local stored = marker and marker.name or ""
@@ -1349,5 +1168,5 @@ end
 
 return {
 	new = new,
-	assign_tracks = assign_tracks,
+	assign_tracks = project_scan.assign_tracks,
 }

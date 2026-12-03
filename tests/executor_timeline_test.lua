@@ -309,13 +309,14 @@ end
 if not host_body:find('ValidatePtr2(0, item, "MediaItem*")', 1, true) then
 	fail("planned lengths do not check a live media item")
 end
-local write_body = slice(host_body, "local function write_cue_fields", "\nlocal function ")
-if not host_body:find('local ITEM_STATE = "P_EXT:TCM"', 1, true) or not write_body or not write_body:find("item_state(item, encode_notes", 1, true) then
+local fields_source = assert(io.open("src/cue_fields.lua", "r"))
+local fields_body = fields_source:read("*a")
+fields_source:close()
+if not fields_body:find('local ITEM_STATE = "P_EXT:TCM"', 1, true) or not fields_body:find("ITEM_STATE, encoded", 1, true) then
 	fail("cue fields are not stored on the item extended state")
 end
-local read_body = slice(host_body, "local function read_cue_fields", "\nlocal function ")
-if not read_body or not read_body:find("item_state(item)", 1, true) then
-	fail("cue fields are not read from the item extended state")
+if not host_body:find("cue_fields.write", 1, true) or not host_body:find("cue_fields.read", 1, true) then
+	fail("the host does not delegate cue field storage")
 end
 
 local listed = timeline.display_step({
@@ -385,11 +386,20 @@ local own = timeline.display_step({
 eq(own.kind, "apply", "the loop's own write is not an edit")
 
 local follow_body = slice(host_body, "function host.follow_cue_items", "\n\tfunction host.")
-if not follow_body or not follow_body:find("timeline.display_step", 1, true) then
+if not follow_body or not follow_body:find("arrange.item_steps", 1, true) then
 	fail("follow_cue_items does not apply the display step")
 end
+local arrange_follow_source = assert(io.open("src/arrange_follow.lua", "r"))
+local arrange_follow_body = arrange_follow_source:read("*a")
+arrange_follow_source:close()
+if not arrange_follow_body:find("timeline.display_step", 1, true) then
+	fail("the arrange plan does not apply the display step")
+end
+if not arrange_follow_body:find("timeline.hover_text", 1, true) then
+	fail("the arrange plan does not build the hover text")
+end
 local hover_body = slice(host_body, "function host.show_cue_hover", "\n\tfunction host.")
-if not hover_body or not hover_body:find("timeline.hover_text", 1, true) then
+if not hover_body or not hover_body:find("arrange.hover_text", 1, true) then
 	fail("show_cue_hover does not show the hover text")
 end
 local arrange_source = assert(io.open("scripts/tcm-arrange.lua", "r"))
@@ -421,7 +431,10 @@ for _, name in ipairs({ timeline.mode_icon(nil), timeline.mode_icon("bump") }) d
 		icon:close()
 	end
 end
-if not host_body:find("modes[role.folder] = track_mode(row.track)", 1, true) then
+local scan_source = assert(io.open("src/project_scan.lua", "r"))
+local scan_body = scan_source:read("*a")
+scan_source:close()
+if not scan_body:find("modes[role.folder] = mode_of", 1, true) then
 	fail("item lengths do not read the folder mode")
 end
 local toggle_body = slice(host_body, "function host.toggle_executor_mode", "\n\tfunction host.")

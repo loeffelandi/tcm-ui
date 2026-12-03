@@ -1,4 +1,36 @@
 -- The color a cue shows: its own color, or the executor color when it has none.
+-- Host values are REAPER native colors. A stored custom color sets the flag bit.
+
+local function native_color(value)
+	local color = math.floor(tonumber(value) or 0)
+	if color < 0 then
+		color = color + 4294967296
+	end
+	return color
+end
+
+local function custom_color(value)
+	local color = native_color(value)
+	if color < 16777216 then
+		return 0
+	end
+	return color
+end
+
+local function store_color(color)
+	color = native_color(color)
+	if color == 0 then
+		return 0
+	end
+	local rgb = color % 16777216
+	if rgb == 0 then
+		return 16777216
+	end
+	if color < 16777216 then
+		return color + 16777216
+	end
+	return color
+end
 
 local function shown(cue_color, executor_color)
 	if type(cue_color) == "number" and cue_color ~= 0 then
@@ -41,4 +73,7 @@ return {
 	shown = shown,
 	edit_color = edit_color,
 	native_from_imgui = native_from_imgui,
+	native_color = native_color,
+	custom_color = custom_color,
+	store_color = store_color,
 }

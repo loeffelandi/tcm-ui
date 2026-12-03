@@ -13,6 +13,12 @@ if not root then
 end
 
 local host = require("reaper_host").new()
-reaper.Undo_BeginBlock()
-host.create_cue_at_cursor()
-reaper.Undo_EndBlock("TCM Event anlegen", -1)
+local undo = require("undo")
+if host.track_context() then
+	local ok, err = undo.run(reaper, "TCM New cue", function()
+		return host.create_cue_at_cursor()
+	end)
+	if not ok then
+		error(err, 0)
+	end
+end

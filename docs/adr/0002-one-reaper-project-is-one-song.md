@@ -6,6 +6,8 @@ Date: 2026-12-02
 
 Accepted
 
+Supplemented by [8. The cue window stays on the project it opened](0008-the-cue-window-stays-on-the-project-it-opened.md)
+
 ## Context
 
 CuePoints keeps several songs in one document and switches the waveform. REAPER already has a document: the project file. Markers, media, and the track assignment all belong to that project. A show in this tool is prepared one song at a time.

@@ -75,6 +75,18 @@ local function last_played(cues, position)
 	return marked
 end
 
+-- One selected cue item is the cue the list follows. Any other selection counts
+-- as no follow, including one cue item together with a non-cue item.
+local function follow_marker(selected_count, marker_ids)
+	if tonumber(selected_count) ~= 1 then
+		return nil
+	end
+	if type(marker_ids) ~= "table" or #marker_ids ~= 1 then
+		return nil
+	end
+	return marker_ids[1]
+end
+
 local function frame_rate(fps)
 	if type(fps) ~= "number" or fps <= 0 then
 		return 30
@@ -109,6 +121,10 @@ local function clock_text(seconds, fps, trim)
 		return "-" .. text
 	end
 	return text
+end
+
+local function edit_changed(original, text)
+	return tostring(original or "") ~= tostring(text or "")
 end
 
 local function parse_clock(text, fps)
@@ -660,7 +676,9 @@ return {
 	visible = visible,
 	frame_index = frame_index,
 	last_played = last_played,
+	follow_marker = follow_marker,
 	time_text = time_text,
+	edit_changed = edit_changed,
 	parse_clock = parse_clock,
 	fade_remaining = fade_remaining,
 	select_all = select_all,

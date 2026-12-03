@@ -18,6 +18,7 @@ if not reaper.ImGui_CreateContext then
 end
 
 local host = require("reaper_host").new()
+local undo = require("undo")
 local colors = require("cue_color")
 local edit_color = colors.edit_color
 local native_from_imgui = colors.native_from_imgui
@@ -35,10 +36,13 @@ local function loop()
 			end
 		end
 		local changed, picked = reaper.ImGui_ColorPicker3(ctx, "##track", edit_color(current), flags)
-		if changed then
-			reaper.Undo_BeginBlock()
-			host.set_selected_track_color(native_from_imgui(picked))
-			reaper.Undo_EndBlock("TCM Color", -1)
+		if changed and host.track_context() then
+			local ok, err = undo.run(reaper, "TCM Color", function()
+				return host.set_selected_track_color(native_from_imgui(picked))
+			end)
+			if not ok then
+				error(err, 0)
+			end
 			current = host.selected_track_color()
 		end
 	end

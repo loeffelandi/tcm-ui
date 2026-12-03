@@ -12,6 +12,7 @@ local function new()
 	local ext = {}
 	local state = 1
 	local undo_open = 0
+	local selected_items = {}
 
 	local function bump()
 		state = state + 1
@@ -113,6 +114,27 @@ local function new()
 		return track.items[index + 1]
 	end
 
+	function reaper.SetMediaItemSelected(item, selected)
+		for index, candidate in ipairs(selected_items) do
+			if candidate == item then
+				table.remove(selected_items, index)
+				break
+			end
+		end
+		if selected then
+			selected_items[#selected_items + 1] = item
+		end
+		return true
+	end
+
+	function reaper.CountSelectedMediaItems()
+		return #selected_items
+	end
+
+	function reaper.GetSelectedMediaItem(_, index)
+		return selected_items[index + 1]
+	end
+
 	function reaper.AddMediaItemToTrack(track)
 		local item = {
 			track = track,
@@ -137,6 +159,7 @@ local function new()
 		for index, candidate in ipairs(track.items) do
 			if candidate == item then
 				table.remove(track.items, index)
+				reaper.SetMediaItemSelected(item, false)
 				item.track = nil
 				bump()
 				return true
