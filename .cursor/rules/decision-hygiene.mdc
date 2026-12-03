@@ -1,0 +1,12 @@
+---
+description: Triage ADR vs spec vs task and surface unwritten rules before planning
+alwaysApply: false
+---
+
+# Decision hygiene
+
+Before a non-trivial change, answer four questions: is it observable behavior (spec), a durable rule with a rejected alternative and a cost (ADR), only a step (task), or a bug against an existing rule (fix and test)? If two are yes, the rule goes into the spec, the rationale into the ADR, and the work into the task.
+
+An ADR needs a checkable violation. Name the invariant, what breaks, the rejected alternative, the cost, and how a violation is detected.
+
+The full question catalog and the TCM-UI review findings live in `.agents/skills/decision-hygiene/SKILL.md`. Load them for ADR, spec, design, or review work. Do not copy the catalog into this rule.

@@ -11,15 +11,25 @@ context: |
   Main specs under openspec/specs/ and the archive are written only by the OpenSpec CLI (`openspec archive`).
   Describe what the code does.
 
-# Per-artifact rules (optional)
-# Add custom rules for specific artifacts.
-# Example:
-#   rules:
-#     proposal:
-#       - Keep proposals under 500 words
-#       - Always state what is out of scope
-#     tasks:
-#       - Break tasks into chunks of max 2 hours
+rules:
+  proposal:
+    - State what is out of scope.
+  specs:
+    - Name the key and the owner of every entity the requirement touches.
+    - State what happens when a linked counterpart is missing, duplicated, or edited outside the window.
+    - State the failure contract for nil, false, and a negative id, and whether the user sees it.
+    - Name the states and the allowed transitions.
+    - State whether a read may write, and which undo step covers it.
+    - Name the bounds from empty to many, including multi-project.
+    - Keep implementation names out; describe observable behavior.
+  design:
+    - Name the invariant and what breaks when it is violated.
+    - Name the rejected alternative and its cost.
+    - State how a violation is detected, by test, check, measurement, or review.
+    - State the performance dimension and budget when the change touches a frame path.
+    - State the migration and rollback path.
+  tasks:
+    - Name the verification for every task.
 
 # Per-operation guidance (optional)
 # Add advisory guidance for how apply and archive work should be conducted.
