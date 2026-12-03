@@ -37,12 +37,7 @@ package.path = root .. "/src/?.lua;" .. package.path
 
 local session_mod = require("session")
 local reaper_host = require("reaper_host")
-local palette = require("sustain_palette")
-local color_well = palette.imgui(palette.well)
-local color_text = palette.imgui(palette.text)
-local color_muted = palette.imgui(palette.muted)
-local color_accent = palette.imgui(palette.accent)
-local color_line = palette.imgui(palette.alternate)
+local chrome = require("theme_chrome")
 
 if not reaper.ImGui_CreateContext then
 	reaper.MB("ReaImGui is not installed.", "TCM-UI", 0)
@@ -62,9 +57,28 @@ local function native_color(rgb)
 	return reaper.ColorToNative(rgb[1], rgb[2], rgb[3]) | 0x1000000
 end
 
+local roles = chrome.colors({})
+
+local function read_theme()
+	local map = {}
+	if not reaper.GetThemeColor or not reaper.ColorFromNative then
+		return chrome.colors(map)
+	end
+	for _, key in ipairs(chrome.keys) do
+		local native = reaper.GetThemeColor(key, 0)
+		if type(native) == "number" and native ~= -1 then
+			local red, green, blue = reaper.ColorFromNative(native)
+			if red ~= nil then
+				map[key] = { red, green, blue }
+			end
+		end
+	end
+	return chrome.colors(map)
+end
+
 local function rgba(color)
 	if not color or color == 0 then
-		return color_muted
+		return roles.muted or roles.text or 0xFFFFFFFF
 	end
 	if color > 255 and reaper.ColorFromNative then
 		local r, g, b = reaper.ColorFromNative(color & 0xFFFFFF)
@@ -86,14 +100,15 @@ local app = session_mod.new(host)
 app:load()
 
 local ctx = reaper.ImGui_CreateContext("TCM-UI")
-local readout_font = reaper.ImGui_CreateFont(root .. "/themes/Sustain/DMSans-Regular.ttf")
-reaper.ImGui_Attach(ctx, readout_font)
-
-local theme_colors = palette.theme_colors()
+local readout_font = reaper.ImGui_CreateFont("sans-serif")
+if readout_font then
+	reaper.ImGui_Attach(ctx, readout_font)
+end
 
 local function push_theme()
+	roles = read_theme()
 	local count = 0
-	for _, row in ipairs(theme_colors) do
+	for _, row in ipairs(chrome.style(roles)) do
 		if reaper[row[1]] then
 			reaper.ImGui_PushStyleColor(ctx, reaper[row[1]](), row[2])
 			count = count + 1
@@ -141,7 +156,7 @@ local function draw_lane_peaks(draw_list, view, lane, x1, top, bottom, span)
 		if fraction >= 0 and fraction <= 1 then
 			local height = math.max(1, math.min(1, peak) * room)
 			local x = x1 + fraction * span
-			reaper.ImGui_DrawList_AddLine(draw_list, x, mid - height, x, mid + height, color_text)
+			reaper.ImGui_DrawList_AddLine(draw_list, x, mid - height, x, mid + height, roles.text or 0xFFFFFFFF)
 		end
 	end
 end
@@ -162,7 +177,7 @@ local function draw_timeline(view)
 	local x1, y1 = reaper.ImGui_GetItemRectMin(ctx)
 	local x2, y2 = reaper.ImGui_GetItemRectMax(ctx)
 	local draw_list = reaper.ImGui_GetWindowDrawList(ctx)
-	reaper.ImGui_DrawList_AddRectFilled(draw_list, x1, y1, x2, y2, color_well)
+	reaper.ImGui_DrawList_AddRectFilled(draw_list, x1, y1, x2, y2, roles.well or roles.background or 0x000000FF)
 	local gutter = 88
 	local wave_x = x1 + gutter
 	local span = math.max(x2 - wave_x, 1)
@@ -170,16 +185,16 @@ local function draw_timeline(view)
 	for index, lane in ipairs(lanes) do
 		local top = y1 + (index - 1) * band
 		local bottom = top + band
-		reaper.ImGui_DrawList_AddLine(draw_list, x1, bottom, x2, bottom, color_line)
-		reaper.ImGui_DrawList_AddLine(draw_list, wave_x, top, wave_x, bottom, color_line)
+		reaper.ImGui_DrawList_AddLine(draw_list, x1, bottom, x2, bottom, roles.border or 0xFFFFFFFF)
+		reaper.ImGui_DrawList_AddLine(draw_list, wave_x, top, wave_x, bottom, roles.border or 0xFFFFFFFF)
 		draw_lane_peaks(draw_list, view, lane, wave_x, top, bottom, span)
 		local label = lane.neutral and "Ohne Spur" or lane.name
-		local label_color = lane.neutral and color_muted or rgba(lane.color)
+		local label_color = lane.neutral and (roles.muted or roles.text or 0xFFFFFFFF) or rgba(lane.color)
 		reaper.ImGui_DrawList_AddText(draw_list, x1 + 8, top + 8, label_color, label)
 		local last_label = wave_x
 		for _, flag in ipairs(lane.flags) do
 			local x = wave_x + flag.fraction * span
-			local color = flag.neutral and color_muted or rgba(flag.color)
+			local color = flag.neutral and (roles.muted or roles.text or 0xFFFFFFFF) or rgba(flag.color)
 			reaper.ImGui_DrawList_AddTriangleFilled(draw_list, x - 6, top + 6, x + 6, top + 6, x, top + 18, color)
 			reaper.ImGui_DrawList_AddLine(draw_list, x, top, x, bottom, color, flag.selected and 2 or 1)
 			local name = flag.label or ""
@@ -190,7 +205,7 @@ local function draw_timeline(view)
 		end
 	end
 	local play_x = wave_x + math.max(0, math.min(1, view.play_fraction)) * span
-	reaper.ImGui_DrawList_AddLine(draw_list, play_x, y1, play_x, y2, color_accent, 2)
+	reaper.ImGui_DrawList_AddLine(draw_list, play_x, y1, play_x, y2, roles.play or 0xFFFFFFFF, 2)
 	if reaper.ImGui_IsItemClicked(ctx) then
 		local mouse_x, mouse_y = reaper.ImGui_GetMousePos(ctx)
 		local fraction = (mouse_x - wave_x) / span
@@ -220,12 +235,18 @@ local function loop()
 	reaper.ImGui_SetNextWindowSizeConstraints(ctx, 960, 560, 4000, 4000)
 	local visible, open = reaper.ImGui_Begin(ctx, "TCM-UI", true)
 	if visible then
-		reaper.ImGui_PushFont(ctx, readout_font, 16)
+		if readout_font then
+			reaper.ImGui_PushFont(ctx, readout_font, 16)
+		end
 		local view = app:view()
 		sync_fields(view.selected)
-		reaper.ImGui_PushFont(ctx, readout_font, 29)
+		if readout_font then
+			reaper.ImGui_PushFont(ctx, readout_font, 29)
+		end
 		reaper.ImGui_Text(ctx, view.readout)
-		reaper.ImGui_PopFont(ctx)
+		if readout_font then
+			reaper.ImGui_PopFont(ctx)
+		end
 		reaper.ImGui_TextDisabled(ctx, "grandMA2: use_marker_color_as_track_id auf No lassen.")
 		if notice ~= "" then
 			reaper.ImGui_Text(ctx, notice)
@@ -248,7 +269,7 @@ local function loop()
 		end
 		reaper.ImGui_Separator(ctx)
 		for _, row in ipairs(view.tracks) do
-			local swatch = row.hidden and color_muted or rgba(row.color)
+			local swatch = row.hidden and (roles.muted or roles.text or 0xFFFFFFFF) or rgba(row.color)
 			local draw_list = reaper.ImGui_GetWindowDrawList(ctx)
 			local x, y = reaper.ImGui_GetCursorScreenPos(ctx)
 			reaper.ImGui_DrawList_AddRectFilled(draw_list, x, y + 4, x + 12, y + 16, swatch)
@@ -364,7 +385,9 @@ local function loop()
 		end
 		reaper.ImGui_EndChild(ctx)
 		end
-		reaper.ImGui_PopFont(ctx)
+		if readout_font then
+			reaper.ImGui_PopFont(ctx)
+		end
 		reaper.ImGui_End(ctx)
 	end
 	reaper.ImGui_PopStyleColor(ctx, theme_count)

@@ -45,11 +45,13 @@ local host = require("reaper_host").new()
 local view = require("cue_list")
 local colors = require("cue_color")
 local frames = require("project_frame_rate")
-local palette = require("sustain_palette")
+local chrome = require("theme_chrome")
 local guarded
 local ctx = reaper.ImGui_CreateContext("TCM-Cues")
-local ui_font = reaper.ImGui_CreateFont(root .. "/themes/Sustain/DMSans-Regular.ttf")
-reaper.ImGui_Attach(ctx, ui_font)
+local ui_font = reaper.ImGui_CreateFont("sans-serif")
+if ui_font then
+	reaper.ImGui_Attach(ctx, ui_font)
+end
 local buffers = {}
 local active = {}
 local edit_field = {}
@@ -66,16 +68,30 @@ local scrolled_mark = nil
 local rate_ready = false
 
 local commands = { "", "Go", "Goto", "Top", "On", "Off", "Kill" }
-local marked_row = palette.with_alpha(palette.imgui(palette.accent), 0x66)
-local match_color = palette.imgui(palette.hover)
-local accent_fill = palette.imgui(palette.accent)
-local accent_text = palette.imgui(palette.background)
-local theme_colors = palette.theme_colors()
+local roles = chrome.colors({})
 local color_undo = nil
 
+local function read_theme()
+	local map = {}
+	if not reaper.GetThemeColor or not reaper.ColorFromNative then
+		return chrome.colors(map)
+	end
+	for _, key in ipairs(chrome.keys) do
+		local native = reaper.GetThemeColor(key, 0)
+		if type(native) == "number" and native ~= -1 then
+			local red, green, blue = reaper.ColorFromNative(native)
+			if red ~= nil then
+				map[key] = { red, green, blue }
+			end
+		end
+	end
+	return chrome.colors(map)
+end
+
 local function push_theme()
+	roles = read_theme()
 	local count = 0
-	for _, row in ipairs(theme_colors) do
+	for _, row in ipairs(chrome.style(roles)) do
 		if reaper[row[1]] then
 			reaper.ImGui_PushStyleColor(ctx, reaper[row[1]](), row[2])
 			count = count + 1
@@ -187,8 +203,8 @@ local function draw_highlight(text, hit)
 		clicked = reaper.ImGui_IsItemClicked(ctx)
 		reaper.ImGui_SameLine(ctx, 0, 0)
 	end
-	if reaper.ImGui_TextColored then
-		reaper.ImGui_TextColored(ctx, match_color, match)
+	if roles.selection and reaper.ImGui_TextColored then
+		reaper.ImGui_TextColored(ctx, roles.selection, match)
 	else
 		reaper.ImGui_Text(ctx, match)
 	end
@@ -287,8 +303,13 @@ local function select_row(rows, marker_id, value)
 	anchor = marker_id
 end
 
-local icon_idle = palette.imgui(palette.text)
-local icon_armed = palette.imgui(palette.background)
+local function icon_idle()
+	return roles.text or 0xFFFFFFFF
+end
+
+local function icon_armed()
+	return roles.selection_text or icon_idle()
+end
 
 local function paint_icon(kind, x, y, color)
 	local draw = reaper.ImGui_GetWindowDrawList(ctx)
@@ -332,7 +353,7 @@ end
 local function icon_beside(kind, hover)
 	local x, y = reaper.ImGui_GetCursorScreenPos(ctx)
 	reaper.ImGui_Dummy(ctx, 14, 14)
-	paint_icon(kind, x + 1, y + 1, icon_idle)
+	paint_icon(kind, x + 1, y + 1, icon_idle())
 	if hover then
 		reaper.ImGui_SetItemTooltip(ctx, hover)
 	end
@@ -340,9 +361,14 @@ local function icon_beside(kind, hover)
 end
 
 local function icon_button(label, kind, armed, inline, icon_only)
-	if armed then
-		reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_Button(), accent_fill)
-		reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_Text(), accent_text)
+	local armed_colors = 0
+	if armed and roles.selection and reaper.ImGui_Col_Button then
+		reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_Button(), roles.selection)
+		armed_colors = armed_colors + 1
+	end
+	if armed and roles.selection_text and reaper.ImGui_Col_Text then
+		reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_Text(), roles.selection_text)
+		armed_colors = armed_colors + 1
 	end
 	local pressed
 	if icon_only then
@@ -356,12 +382,12 @@ local function icon_button(label, kind, armed, inline, icon_only)
 	if icon_only then
 		icon_x = min_x + (max_x - min_x - 12) / 2
 	end
-	paint_icon(kind, icon_x, min_y + (max_y - min_y - 12) / 2, armed and icon_armed or icon_idle)
+	paint_icon(kind, icon_x, min_y + (max_y - min_y - 12) / 2, armed and icon_armed() or icon_idle())
 	if icon_only then
 		reaper.ImGui_SetItemTooltip(ctx, label)
 	end
-	if armed then
-		reaper.ImGui_PopStyleColor(ctx, 2)
+	if armed_colors > 0 then
+		reaper.ImGui_PopStyleColor(ctx, armed_colors)
 	end
 	if inline ~= false then
 		reaper.ImGui_SameLine(ctx)
@@ -377,7 +403,7 @@ end
 
 local function imgui_color(native)
 	if not native or native == 0 then
-		return palette.imgui(palette.well)
+		return roles.well or 0x000000FF
 	end
 	local rgb = native % 16777216
 	local red = rgb % 256
@@ -520,8 +546,8 @@ local function draw_rows(drawn, all_rows, show_executor, position, marked, do_sc
 		local marker_id = row.marker_id
 		if marker_id then
 			reaper.ImGui_TableNextRow(ctx)
-			if marker_id == marked and reaper.ImGui_TableSetBgColor and reaper.ImGui_TableBgTarget_RowBg0 then
-				reaper.ImGui_TableSetBgColor(ctx, reaper.ImGui_TableBgTarget_RowBg0(), marked_row, -1)
+			if marker_id == marked and roles.marked and reaper.ImGui_TableSetBgColor and reaper.ImGui_TableBgTarget_RowBg0 then
+				reaper.ImGui_TableSetBgColor(ctx, reaper.ImGui_TableBgTarget_RowBg0(), roles.marked, -1)
 			end
 			reaper.ImGui_TableNextColumn(ctx)
 			local toggled, checked = reaper.ImGui_Checkbox(ctx, "##sel" .. marker_id, selected[marker_id] == true)
@@ -538,10 +564,19 @@ local function draw_rows(drawn, all_rows, show_executor, position, marked, do_sc
 			end
 			local remaining = view.fade_remaining(row, position, live)
 			if remaining and not active[time_token] and not edit_field[time_token] then
-				reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_PlotHistogram(), accent_fill)
-				reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_Text(), accent_text)
+				local bar_colors = 0
+				if roles.play and reaper.ImGui_Col_PlotHistogram then
+					reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_PlotHistogram(), roles.play)
+					bar_colors = bar_colors + 1
+				end
+				if roles.on_play and reaper.ImGui_Col_Text then
+					reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_Text(), roles.on_play)
+					bar_colors = bar_colors + 1
+				end
 				reaper.ImGui_ProgressBar(ctx, remaining, -1, 0, string.format("%.3f", tonumber(row.time) or 0))
-				reaper.ImGui_PopStyleColor(ctx, 2)
+				if bar_colors > 0 then
+					reaper.ImGui_PopStyleColor(ctx, bar_colors)
+				end
 				if reaper.ImGui_IsItemClicked(ctx) then
 					edit_field[time_token] = "focus"
 				end
@@ -658,8 +693,10 @@ local function loop()
 	local visible, open = reaper.ImGui_Begin(ctx, "TCM Cues", true)
 	window_open = true
 	if visible then
-		reaper.ImGui_PushFont(ctx, ui_font, 16)
-		font_pushed = true
+		if ui_font then
+			reaper.ImGui_PushFont(ctx, ui_font, 16)
+			font_pushed = true
+		end
 		local rows = host.list_cue_rows()
 		local position = host.play_position()
 		local context = host.track_context()
