@@ -22,7 +22,13 @@ local function plan(folders, markers, linked_ids)
 			names[#names + 1] = name
 		end
 	end
-	local create_main = #names == 0
+	local pending = {}
+	for _, marker in ipairs(markers or {}) do
+		if not linked(linked_ids, marker.id) then
+			pending[#pending + 1] = marker
+		end
+	end
+	local create_main = #names == 0 and #pending > 0
 	if create_main then
 		names[1] = "Main"
 		known.Main = true
@@ -35,27 +41,25 @@ local function plan(folders, markers, linked_ids)
 		}
 	end
 	local items = {}
-	for _, marker in ipairs(markers or {}) do
-		if not linked(linked_ids, marker.id) then
-			local ok, fields = syntax.parse(marker.name or "", marker.id)
-			fields = ok and fields or {}
-			local executor = fields.executor or ""
-			local folder = known[executor] and executor or names[1]
-			local cue_name = fields.cue_name or ""
-			items[#items + 1] = {
-				folder = folder,
-				track = folder,
-				time = marker.pos,
-				marker_id = marker.id,
-				name = marker.name or "",
-				command = fields.command or "",
-				cue_number = fields.cue_number or "",
-				cue_name = cue_name,
-				cue_command = fields.cue_command or "",
-				fade = fields.fade or "",
-				delay = fields.delay or "",
-			}
-		end
+	for _, marker in ipairs(pending) do
+		local ok, fields = syntax.parse(marker.name or "", marker.id)
+		fields = ok and fields or {}
+		local executor = fields.executor or ""
+		local folder = known[executor] and executor or names[1]
+		local cue_name = fields.cue_name or ""
+		items[#items + 1] = {
+			folder = folder,
+			track = folder,
+			time = marker.pos,
+			marker_id = marker.id,
+			name = marker.name or "",
+			command = fields.command or "",
+			cue_number = fields.cue_number or "",
+			cue_name = cue_name,
+			cue_command = fields.cue_command or "",
+			fade = fields.fade or "",
+			delay = fields.delay or "",
+		}
 	end
 	return {
 		tracks = tracks,

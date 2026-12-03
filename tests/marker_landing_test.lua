@@ -65,6 +65,16 @@ eq(wash.items[1].folder, "Wash", "named executor uses its folder")
 eq(wash.items[1].track, "Wash", "named executor lands on the folder track")
 eq(wash.items[1].name, "{Wash} <Go> 1 lamp", "wash name stays")
 
+local empty = landing.plan({}, {}, {})
+eq(#empty.tracks, 0, "an empty project plans no track")
+eq(#empty.items, 0, "an empty project plans no item")
+
+local linked_only = landing.plan({}, {
+	{ id = 7, pos = 2, name = "Hero" },
+}, { 7 })
+eq(#linked_only.tracks, 0, "only linked markers plan no track")
+eq(#linked_only.items, 0, "only linked markers plan no item")
+
 local created = landing.plan({}, {
 	{ id = 7, pos = 2, name = "Hero" },
 }, {})

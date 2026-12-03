@@ -11,6 +11,7 @@ local frames = require("project_frame_rate")
 local syntax = require("marker_syntax")
 local buttons = require("theme_buttons")
 local cue_fields = require("cue_fields")
+local cue_links = require("cue_links")
 local project_scan = require("project_scan")
 local arrange = require("arrange_follow")
 local fade_undo = require("fade_undo")
@@ -149,7 +150,17 @@ local function read_markers()
 end
 
 local function scan_project()
-	return project_scan.scan(track_mode)
+	local cues, items_by_key, folders, modes, program_item, moves = project_scan.scan(track_mode)
+	local classed = cue_links.classify(cues, read_markers())
+	local kept = {}
+	local kept_items = {}
+	for _, cue in ipairs(cues) do
+		if cue.link == "ok" or cue.link == "missing" then
+			kept[#kept + 1] = cue
+			kept_items[cue.key] = items_by_key[cue.key]
+		end
+	end
+	return kept, kept_items, folders, modes, program_item, classed.duplicates, classed.shared, moves
 end
 
 local function ensure_folder(entry)
@@ -167,6 +178,7 @@ local function new()
 	local host = {}
 	local snapshot = nil
 	local batch = 0
+	local structure_dirty = false
 	local followed_state = nil
 	local patched_theme = nil
 	local theme_id_wait = 0
@@ -182,10 +194,23 @@ local function new()
 	end
 
 	local function capture()
-		if snapshot and (batch > 0 or snapshot.state == project_state()) then
+		if snapshot and not structure_dirty and (batch > 0 or snapshot.state == project_state()) then
 			return snapshot
 		end
-		local cues, items_by_key, folders, modes, program_item = scan_project()
+		structure_dirty = false
+		local cues, items_by_key, folders, modes, program_item, duplicates, shared, moves = scan_project()
+		if batch == 0 and moves and #moves > 0 then
+			reaper.Undo_BeginBlock()
+			for _, move in ipairs(moves) do
+				if move.state ~= nil then
+					reaper.GetSetMediaItemInfo_String(move.item, cue_fields.state_key, move.state, true)
+				end
+				if move.notes ~= nil then
+					reaper.GetSetMediaItemInfo_String(move.item, "P_NOTES", move.notes, true)
+				end
+			end
+			reaper.Undo_EndBlock("TCM Migrate", -1)
+		end
 		local markers = read_markers()
 		local marker_by_id = {}
 		for _, marker in ipairs(markers) do
@@ -221,6 +246,8 @@ local function new()
 			folders = folders,
 			modes = modes or {},
 			program_item = program_item,
+			duplicates = duplicates or 0,
+			shared = shared or {},
 		}
 		return snapshot
 	end
@@ -251,8 +278,11 @@ local function new()
 	end
 
 	function host.begin_batch()
-		capture()
 		batch = batch + 1
+		if snapshot and snapshot.state ~= project_state() then
+			structure_dirty = true
+		end
+		capture()
 	end
 
 	function host.end_batch()
@@ -334,9 +364,12 @@ local function new()
 		if refuse_write() then
 			return
 		end
-		reaper.SetProjectMarker3(0, id, false, pos, 0, name, color or 0)
-		remember_marker(id, pos, name, color or 0)
+		local wrote = reaper.SetProjectMarker3(0, id, false, pos, 0, name, color or 0)
+		if wrote then
+			remember_marker(id, pos, name, color or 0)
+		end
 		invalidate()
+		return wrote
 	end
 
 	function host.add_marker(pos, name, color)
@@ -344,6 +377,9 @@ local function new()
 			return
 		end
 		local id = reaper.AddProjectMarker2(0, false, pos, 0, name, -1, color or 0)
+		if type(id) ~= "number" or id < 0 then
+			return nil
+		end
 		remember_marker(id, pos, name, color or 0)
 		invalidate()
 		return id
@@ -473,7 +509,11 @@ local function new()
 		if refuse_write() then
 			return
 		end
+		if not fields or fields.marker_id == nil then
+			return nil
+		end
 		local item = create_cue_item(track_index, position, fields)
+		structure_dirty = true
 		invalidate()
 		local snap = capture()
 		apply_planned_lengths(snap, plan_lengths(snap))
@@ -493,6 +533,9 @@ local function new()
 			end
 		end
 		local planned = landing.plan(snap.folders, snap.markers, linked)
+		if #planned.items == 0 then
+			return planned
+		end
 		local created = {}
 		for _, track in ipairs(planned.tracks) do
 			if track.create then
@@ -800,6 +843,9 @@ local function new()
 			end
 		end
 		local marker_id = host.add_marker(planned.time, planned.marker_name, colors.shown(0, executor_color))
+		if marker_id == nil then
+			return false
+		end
 		local fields = {
 			command = planned.fields.command,
 			cue_number = planned.fields.cue_number,
@@ -822,18 +868,37 @@ local function new()
 		return capture().ordered
 	end
 
+	function host.duplicate_count()
+		return capture().duplicates or 0
+	end
+
+	local function unlinked(marker_id)
+		return { accepted = false, reason = "unlinked", marker_id = marker_id }
+	end
+
 	function host.apply_cue_fields(marker_id, patch)
 		if refuse_write() then
 			return
 		end
 		local cue, item = cue_by_marker(marker_id)
+		if not cue or cue.link ~= "ok" then
+			return unlinked(marker_id)
+		end
 		local marker = marker_record(marker_id)
-		local stored = marker and marker.name or ""
-		local edited = editor.edit_fields(cue, patch, marker_id, stored, host.syntax())
-		if not edited.accepted or not marker then
+		if not marker then
+			return unlinked(marker_id)
+		end
+		local edited = editor.edit_fields(cue, patch, marker_id, marker.name or "", host.syntax())
+		if not edited.accepted then
 			return edited
 		end
-		if cue and edited.fields then
+		local wrote = host.set_marker(marker_id, marker.pos, edited.name, marker.color or 0)
+		if not wrote then
+			local refused = unlinked(marker_id)
+			refused.message = "The marker write failed."
+			return refused
+		end
+		if edited.fields then
 			cue.command = edited.fields.command
 			cue.cue_number = edited.fields.cue_number
 			cue.cue_name = edited.fields.cue_name
@@ -841,7 +906,6 @@ local function new()
 			cue.fade = edited.fields.fade
 			cue.delay = edited.fields.delay
 		end
-		host.set_marker(marker_id, marker.pos, edited.name, marker.color or 0)
 		if item then
 			write_cue_fields(item, edited.fields, marker_id)
 			set_take_line(item, edited.fields)
@@ -885,15 +949,23 @@ local function new()
 			return
 		end
 		local cue, item = cue_by_marker(marker_id)
+		if not cue or cue.link ~= "ok" then
+			return unlinked(marker_id)
+		end
 		local marker = marker_record(marker_id)
-		if not cue or not marker then
-			return false
+		if not marker then
+			return unlinked(marker_id)
 		end
 		local stored = store_color(color)
+		local wrote = host.set_marker(marker_id, marker.pos, marker.name, colors.shown(stored, cue.executor_color))
+		if not wrote then
+			local refused = unlinked(marker_id)
+			refused.message = "The marker write failed."
+			return refused
+		end
 		if item then
 			reaper.SetMediaItemInfo_Value(item, "I_CUSTOMCOLOR", stored)
 		end
-		host.set_marker(marker_id, marker.pos, marker.name, colors.shown(stored, cue.executor_color))
 		return true
 	end
 
@@ -1021,6 +1093,9 @@ local function new()
 			return nil
 		end
 		local created = host.add_marker(planned.time, planned.marker_name, colors.shown(0, cue.executor_color or 0))
+		if created == nil then
+			return false
+		end
 		host.add_cue_item(track_index, planned.time, {
 			command = planned.fields.command,
 			cue_number = planned.fields.cue_number,
@@ -1040,6 +1115,8 @@ local function new()
 		if refuse_write() then
 			return
 		end
+		local snap = capture()
+		local keep_marker = snap.shared and snap.shared[marker_id]
 		local _, item = cue_by_marker(marker_id)
 		if item then
 			local track = reaper.GetMediaItem_Track(item)
@@ -1047,7 +1124,7 @@ local function new()
 				reaper.DeleteTrackMediaItem(track, item)
 			end
 		end
-		if marker_id ~= nil then
+		if marker_id ~= nil and not keep_marker then
 			reaper.DeleteProjectMarker(0, marker_id, false)
 		end
 		if batch > 0 then
@@ -1067,18 +1144,67 @@ local function new()
 		if refuse_write() then
 			return
 		end
-		local _, item = cue_by_marker(marker_id)
+		local cue, item = cue_by_marker(marker_id)
+		if not cue or cue.link ~= "ok" then
+			return unlinked(marker_id)
+		end
 		local marker = marker_record(marker_id)
-		local stored = marker and marker.name or ""
-		local planned = editor.move_time(marker_id, stored, time)
+		if not marker then
+			return unlinked(marker_id)
+		end
+		local planned = editor.move_time(marker_id, marker.name or "", time)
+		local wrote = host.set_marker(marker_id, planned.time, planned.name, marker.color or 0)
+		if not wrote then
+			local refused = unlinked(marker_id)
+			refused.message = "The marker write failed."
+			return refused
+		end
 		if item then
 			reaper.SetMediaItemInfo_Value(item, "D_POSITION", planned.time)
 		end
-		if marker then
-			host.set_marker(marker_id, planned.time, planned.name, marker.color or 0)
-		end
 		invalidate()
 		return planned
+	end
+
+	function host.relink_cue(marker_id)
+		if refuse_write() then
+			return nil
+		end
+		local cue, item = cue_by_marker(marker_id)
+		if not cue or not item or cue.link == "ok" then
+			return nil
+		end
+		local position = reaper.GetMediaItemInfo_Value(item, "D_POSITION") or cue.time or 0
+		local name_fields = {
+			executor = cue.folder or "",
+			command = cue.command or "",
+			cue_number = cue.cue_number or "",
+			cue_name = cue.cue_name or "",
+			cue_command = cue.cue_command or "",
+			fade = cue.fade or "",
+			delay = cue.delay or "",
+		}
+		local named, name = syntax.write_for(name_fields, host.syntax())
+		if not named then
+			name = cue.cue_name or ""
+		end
+		reaper.Undo_BeginBlock()
+		local id = host.add_marker(position, name, colors.shown(cue.cue_color or 0, cue.executor_color or 0))
+		if id == nil then
+			reaper.Undo_EndBlock("TCM Re-create marker", -1)
+			return nil
+		end
+		write_cue_fields(item, {
+			command = name_fields.command,
+			cue_number = name_fields.cue_number,
+			cue_name = name_fields.cue_name,
+			cue_command = name_fields.cue_command,
+			fade = name_fields.fade,
+			delay = name_fields.delay,
+		}, id)
+		reaper.Undo_EndBlock("TCM Re-create marker", -1)
+		invalidate()
+		return id
 	end
 
 	local function script_command(fragment)

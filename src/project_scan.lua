@@ -140,6 +140,7 @@ local function scan(mode_of)
 	local folder_color = {}
 	local modes = {}
 	local program_item = nil
+	local moves = {}
 	for index, row in ipairs(rows) do
 		local role = roles[index]
 		local pending = {}
@@ -149,7 +150,10 @@ local function scan(mode_of)
 			if not program_item and video_item(item) and not timeline.timecode_track(row.name) then
 				program_item = item
 			end
-			local fields, marker_id = cue_fields.read(item)
+			local fields, marker_id, move = cue_fields.read(item)
+			if move then
+				moves[#moves + 1] = move
+			end
 			if fields and cue_fields.is_cue(fields) then
 				pending[#pending + 1] = {
 					item = item,
@@ -193,7 +197,7 @@ local function scan(mode_of)
 			end
 		end
 	end
-	return cues, items_by_key, folders, modes, program_item
+	return cues, items_by_key, folders, modes, program_item, moves
 end
 
 return {

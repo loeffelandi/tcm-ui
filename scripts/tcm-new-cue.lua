@@ -15,10 +15,12 @@ end
 local host = require("reaper_host").new()
 local undo = require("undo")
 if host.track_context() then
-	local ok, err = undo.run(reaper, "TCM New cue", function()
+	local ok, created = undo.run(reaper, "TCM New cue", function()
 		return host.create_cue_at_cursor()
 	end)
 	if not ok then
-		error(err, 0)
+		error(created, 0)
+	elseif created == false and reaper.MB then
+		reaper.MB("The marker write failed.", "TCM-UI", 0)
 	end
 end

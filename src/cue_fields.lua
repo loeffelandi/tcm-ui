@@ -112,17 +112,22 @@ local function read(item)
 	local notes = item_string(item, "P_NOTES")
 	local fields, marker_id, new_ext, new_notes, changed = migrate(ext_text, notes)
 	if not fields then
-		return nil, nil
+		return nil, nil, nil
 	end
-	if changed then
-		if new_ext ~= ext_text then
-			item_string(item, ITEM_STATE, new_ext)
-		end
-		if new_notes ~= notes then
-			item_string(item, "P_NOTES", new_notes)
-		end
+	if not changed then
+		return fields, marker_id, nil
 	end
-	return fields, marker_id
+	local move = { item = item }
+	if new_ext ~= ext_text then
+		move.state = new_ext
+	end
+	if new_notes ~= notes then
+		move.notes = new_notes
+	end
+	if move.state == nil and move.notes == nil then
+		return fields, marker_id, nil
+	end
+	return fields, marker_id, move
 end
 
 return {

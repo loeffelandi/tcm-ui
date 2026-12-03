@@ -86,6 +86,7 @@ local edits_allowed = true
 local last_view_key = nil
 local TIME_FORM = "Time uses a number of seconds or hours:minutes:seconds:frames."
 local DELTA_FORM = "Delta uses a number of seconds or hours:minutes:seconds:frames."
+local MISSING_MARKER = "The marker is missing."
 local selected = {}
 local anchor = nil
 local search_text = ""
@@ -502,12 +503,20 @@ local function target_ids(rows, edited_id)
 	return { edited_id }
 end
 
+local function note_unlinked(edited)
+	if type(edited) == "table" and edited.reason == "unlinked" then
+		notice = edited.message or MISSING_MARKER
+		return true
+	end
+	return false
+end
+
 local function apply_patch(rows, edited_id, patch)
 	local accepted = true
 	commit("TCM Cue", function()
 		for _, marker_id in ipairs(target_ids(rows, edited_id)) do
 			local edited = host.apply_cue_fields(marker_id, patch)
-			if edited and not edited.accepted then
+			if note_unlinked(edited) or (edited and not edited.accepted) then
 				accepted = false
 				return
 			end
@@ -1327,9 +1336,13 @@ local function draw_rows(drawn, all_rows, show_executor, position, marked, do_sc
 					if not time then
 						return nil, TIME_FORM
 					end
+					local moved
 					commit("TCM Time", function()
-						host.apply_cue_time(marker_id, time)
+						moved = host.apply_cue_time(marker_id, time)
 					end)
+					if note_unlinked(moved) then
+						return nil, notice
+					end
 					return true
 				end
 				edits.open(time_token, time_label, field_apply[time_token])
@@ -1394,9 +1407,13 @@ local function draw_rows(drawn, all_rows, show_executor, position, marked, do_sc
 					if not moved then
 						return nil, DELTA_FORM
 					end
+					local applied
 					commit("TCM Time", function()
-						host.apply_cue_time(marker_id, moved)
+						applied = host.apply_cue_time(marker_id, moved)
 					end)
+					if note_unlinked(applied) then
+						return nil, notice
+					end
 					return true
 				end
 				edits.open(delta_token, delta_value or "", field_apply[delta_token])
@@ -1481,6 +1498,9 @@ local function draw_rows(drawn, all_rows, show_executor, position, marked, do_sc
 				commit("TCM Cue", function()
 					edited = host.apply_cue_fields(marker_id, { cue_number = cue_number })
 				end)
+				if note_unlinked(edited) then
+					return false
+				end
 				return edited ~= nil and edited.accepted == true
 			end
 			local cue_changed, cue_text = field_cell(marker_id, "cue_number", row.cue_number or "", row.hit, cue_kind)
@@ -1507,6 +1527,10 @@ local function draw_rows(drawn, all_rows, show_executor, position, marked, do_sc
 				end
 			end
 			next_cell(row, "Name")
+			if row.link == "missing" then
+				reaper.ImGui_Text(ctx, "unlinked")
+				reaper.ImGui_SameLine(ctx)
+			end
 			local name_token = id_text .. "cue_name"
 			field_apply[name_token] = function(name_text)
 				local ids = target_ids(all_rows, marker_id)
@@ -1530,6 +1554,9 @@ local function draw_rows(drawn, all_rows, show_executor, position, marked, do_sc
 				commit("TCM Cue", function()
 					edited = host.apply_cue_fields(marker_id, { cue_name = name_text })
 				end)
+				if note_unlinked(edited) then
+					return false
+				end
 				return edited ~= nil and edited.accepted == true
 			end
 			local name_changed, name_text = field_cell(marker_id, "cue_name", row.cue_name or "", row.hit)
@@ -1729,18 +1756,40 @@ function row_menu_body(all_rows)
 	local ids = view.menu_targets(menu_rows or all_rows, selected, menu_id)
 	if reaper.ImGui_MenuItem(ctx, "Add above", "", false) then
 		local time = view.insert_time(menu_rows or all_rows, menu_id, "above")
-		commit("TCM New cue", function()
-			host.insert_cue_at(menu_id, time)
+		local created = commit("TCM New cue", function()
+			return host.insert_cue_at(menu_id, time)
 		end)
+		if created == false then
+			notice = "The marker write failed."
+		end
 	end
 	if reaper.ImGui_MenuItem(ctx, "Add below", "", false) then
 		local time = view.insert_time(menu_rows or all_rows, menu_id, "below")
-		commit("TCM New cue", function()
-			host.insert_cue_at(menu_id, time)
+		local created = commit("TCM New cue", function()
+			return host.insert_cue_at(menu_id, time)
 		end)
+		if created == false then
+			notice = "The marker write failed."
+		end
 	end
 	if reaper.ImGui_Separator then
 		reaper.ImGui_Separator(ctx)
+	end
+	local menu_row = nil
+	for _, row in ipairs(all_rows or {}) do
+		if row.marker_id == menu_id then
+			menu_row = row
+		end
+	end
+	if menu_row and menu_row.link == "missing" then
+		if reaper.ImGui_MenuItem(ctx, "Re-create marker", "", false) then
+			local id = host.relink_cue(menu_id)
+			if not id then
+				notice = "The marker write failed."
+			else
+				notice = nil
+			end
+		end
 	end
 	if reaper.ImGui_MenuItem(ctx, "Delete", "", false) then
 		confirm_delete(ids)
@@ -1767,7 +1816,7 @@ function row_menu_body(all_rows)
 		begin_color_undo("cue-row")
 		host.begin_batch()
 		for _, id in ipairs(ids) do
-			host.set_cue_color(id, native)
+			note_unlinked(host.set_cue_color(id, native))
 		end
 		host.end_batch()
 	end
@@ -1775,7 +1824,7 @@ function row_menu_body(all_rows)
 		end_color_undo()
 		commit("TCM Color", function()
 			for _, id in ipairs(ids) do
-				host.set_cue_color(id, 0)
+				note_unlinked(host.set_cue_color(id, 0))
 			end
 		end)
 	end
@@ -1842,6 +1891,14 @@ local function loop()
 		end
 		if notice then
 			reaper.ImGui_Text(ctx, notice)
+		end
+		local ignored = host.duplicate_count()
+		if ignored > 0 then
+			local label = "1 ignored duplicate"
+			if ignored ~= 1 then
+				label = tostring(ignored) .. " ignored duplicates"
+			end
+			reaper.ImGui_Text(ctx, label)
 		end
 		local rows = host.list_cue_rows()
 		list_rows = rows
