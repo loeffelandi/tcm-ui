@@ -234,7 +234,7 @@ local function assign_tracks(rows)
 	local open = {}
 	local folders = {}
 	local roles = {}
-	for _, row in ipairs(rows or {}) do
+	for index, row in ipairs(rows or {}) do
 		local delta = tonumber(row.depth) or 0
 		local role = nil
 		if depth <= 0 and delta > 0 then
@@ -265,7 +265,7 @@ local function assign_tracks(rows)
 			folders[#folders + 1] = { name = row.name, index = row.index, children = {} }
 			role = { folder = row.name, subtrack = "" }
 		end
-		roles[#roles + 1] = role
+		roles[index] = role
 		if delta < 0 then
 			local close = -delta
 			while close > 0 and #stack > 0 do
@@ -898,6 +898,42 @@ local function new()
 				end
 			end
 		end
+		invalidate()
+		return true
+	end
+
+	function host.selected_track_color()
+		local context = host.track_context()
+		if not context then
+			return 0
+		end
+		local track = reaper.GetSelectedTrack(0, 0)
+		if context.folder ~= "" then
+			for _, folder in ipairs(capture().folders) do
+				if folder.name == context.folder then
+					track = reaper.GetTrack(0, folder.index)
+				end
+			end
+		end
+		if not track then
+			return 0
+		end
+		return native_color(reaper.GetMediaTrackInfo_Value(track, "I_CUSTOMCOLOR"))
+	end
+
+	function host.set_selected_track_color(color)
+		local context = host.track_context()
+		if not context then
+			return false
+		end
+		if context.folder ~= "" then
+			return host.set_executor_color(context.folder, color)
+		end
+		local track = reaper.GetSelectedTrack(0, 0)
+		if not track then
+			return false
+		end
+		reaper.SetMediaTrackInfo_Value(track, "I_CUSTOMCOLOR", store_color(color))
 		invalidate()
 		return true
 	end

@@ -30,7 +30,7 @@ if body:lower():find("reaper", 1, true) then
 	fail("module references the host")
 end
 
-local sustain = {
+local sample = {
 	genlist_bg = { 0x0A, 0x0A, 0x0A },
 	genlist_fg = { 0xF5, 0xF5, 0xF0 },
 	col_tl_fg2 = { 0x88, 0x88, 0x88 },
@@ -42,7 +42,7 @@ local sustain = {
 	playcursor_color = { 0x6C, 0xBB, 0x89 },
 }
 
-local roles = chrome.colors(sustain)
+local roles = chrome.colors(sample)
 eq(hex(roles.background), "#0A0A0A", "list background")
 eq(hex(roles.text), "#F5F5F0", "text")
 eq(hex(roles.muted), "#888888", "muted")
@@ -75,7 +75,7 @@ local fallback = chrome.colors({ col_main_bg = { 0x22, 0x22, 0x22 } })
 eq(hex(fallback.background), "#222222", "main background fills in a missing list background")
 
 local without_selection = {}
-for key, value in pairs(sustain) do
+for key, value in pairs(sample) do
 	if key ~= "genlist_selbg" then
 		without_selection[key] = value
 	end

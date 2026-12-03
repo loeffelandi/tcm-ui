@@ -17,7 +17,7 @@ local function hit_for(cue, query)
 	if tostring(query or "") == "" then
 		return nil
 	end
-	for _, field in ipairs({ "cue_number", "cue_name", "command" }) do
+	for _, field in ipairs({ "folder", "cue_number", "cue_name", "command" }) do
 		local found = match_at(cue[field], query)
 		if found then
 			found.field = field
@@ -36,14 +36,23 @@ local function copy_row(cue, hit)
 	return row
 end
 
-local function visible(cues, query, filter_on, executor)
+local function on_track(cue, track)
+	if (cue.subtrack or "") ~= "" then
+		return cue.subtrack == track
+	end
+	return (cue.folder or "") == track
+end
+
+local function visible(cues, query, filter_on, executor, track_on, track)
 	local rows = {}
-	local limit = filter_on and executor and executor ~= ""
+	local limit_folder = filter_on and executor and executor ~= ""
+	local limit_track = track_on and track and track ~= ""
 	for _, cue in ipairs(cues or {}) do
 		local hit = hit_for(cue, query)
 		local query_ok = tostring(query or "") == "" or hit ~= nil
-		local folder_ok = not limit or (cue.folder or "") == executor
-		if query_ok and folder_ok then
+		local folder_ok = not limit_folder or (cue.folder or "") == executor
+		local track_ok = not limit_track or on_track(cue, track)
+		if query_ok and folder_ok and track_ok then
 			rows[#rows + 1] = copy_row(cue, hit)
 		end
 	end
@@ -65,9 +74,6 @@ end
 
 local function time_text(cue, position, live, marked_id)
 	local time = tonumber(cue.time) or 0
-	if live and cue.marker_id ~= marked_id and time > position then
-		return string.format("-%.1fs", time - position)
-	end
 	return string.format("%.3f", time)
 end
 
@@ -83,7 +89,7 @@ local function fade_remaining(cue, position, live)
 	if position < time or position >= time + fade then
 		return nil
 	end
-	return (time + fade - position) / fade
+	return (position - time) / fade
 end
 
 local function select_all(rows)
@@ -98,6 +104,52 @@ end
 
 local function deselect_all()
 	return {}
+end
+
+local function header_state(rows, selected)
+	local any = false
+	local all = true
+	local count = 0
+	for _, row in ipairs(rows or {}) do
+		if row.marker_id ~= nil then
+			count = count + 1
+			if selected and selected[row.marker_id] then
+				any = true
+			else
+				all = false
+			end
+		end
+	end
+	if count == 0 or not any then
+		return "none"
+	end
+	if all then
+		return "all"
+	end
+	return "mixed"
+end
+
+local function header_toggle(rows, selected)
+	local next_selected = {}
+	for id, on in pairs(selected or {}) do
+		if on then
+			next_selected[id] = true
+		end
+	end
+	if header_state(rows, selected) == "all" then
+		for _, row in ipairs(rows or {}) do
+			if row.marker_id ~= nil then
+				next_selected[row.marker_id] = nil
+			end
+		end
+		return next_selected
+	end
+	for _, row in ipairs(rows or {}) do
+		if row.marker_id ~= nil then
+			next_selected[row.marker_id] = true
+		end
+	end
+	return next_selected
 end
 
 local function folders(rows)
@@ -139,10 +191,13 @@ local function by_time(cues)
 	return rows
 end
 
-local function predecessor(cues, marker_id)
+local function neighbor(cues, marker_id, mode)
 	local rows = by_time(cues)
 	for index, cue in ipairs(rows) do
 		if cue.marker_id == marker_id then
+			if mode == "next" then
+				return rows[index + 1]
+			end
 			if index == 1 then
 				return nil
 			end
@@ -152,31 +207,55 @@ local function predecessor(cues, marker_id)
 	return nil
 end
 
-local function gap_text(cues, marker_id)
-	local previous = predecessor(cues, marker_id)
-	if not previous then
-		return ""
-	end
-	local rows = by_time(cues)
-	local time = 0
-	for _, cue in ipairs(rows) do
+local function cue_time(cues, marker_id)
+	for _, cue in ipairs(by_time(cues)) do
 		if cue.marker_id == marker_id then
-			time = cue.time or 0
+			return cue.time or 0
 		end
 	end
-	return string.format("%.3f", time - (previous.time or 0))
+	return 0
 end
 
-local function time_from_delta(cues, marker_id, text)
-	local previous = predecessor(cues, marker_id)
-	if not previous then
+local function gap_text(cues, marker_id, mode)
+	local other = neighbor(cues, marker_id, mode)
+	if not other then
+		return ""
+	end
+	local time = cue_time(cues, marker_id)
+	if mode == "next" then
+		return string.format("%.3f", (other.time or 0) - time)
+	end
+	return string.format("%.3f", time - (other.time or 0))
+end
+
+local function delta_text(cues, marker_id, position, live, mode)
+	if live then
+		for _, cue in ipairs(cues or {}) do
+			if cue.marker_id == marker_id then
+				local time = tonumber(cue.time)
+				if time and time > position then
+					return string.format("-%.1fs", time - position)
+				end
+				break
+			end
+		end
+	end
+	return gap_text(cues, marker_id, mode)
+end
+
+local function time_from_delta(cues, marker_id, text, mode)
+	local other = neighbor(cues, marker_id, mode)
+	if not other then
 		return nil
 	end
 	local delta = tonumber(text)
 	if delta == nil then
 		return nil
 	end
-	return (previous.time or 0) + delta
+	if mode == "next" then
+		return (other.time or 0) - delta
+	end
+	return (other.time or 0) + delta
 end
 
 local function folder_of(rows, marker_id)
@@ -195,9 +274,12 @@ return {
 	fade_remaining = fade_remaining,
 	select_all = select_all,
 	deselect_all = deselect_all,
+	header_state = header_state,
+	header_toggle = header_toggle,
 	folders = folders,
 	for_folder = for_folder,
 	folder_of = folder_of,
 	gap_text = gap_text,
+	delta_text = delta_text,
 	time_from_delta = time_from_delta,
 }

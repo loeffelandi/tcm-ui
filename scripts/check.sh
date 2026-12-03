@@ -23,9 +23,7 @@ fi
 "$LUA" tests/cue_multi_edit_test.lua
 "$LUA" tests/cue_list_view_test.lua
 "$LUA" tests/cue_list_delta_test.lua
-"$LUA" tests/sustain_palette_test.lua
 "$LUA" tests/theme_chrome_test.lua
-"$LUA" tests/sustain_theme_test.lua
 "$LUA" tests/cue_color_test.lua
 "$LUA" tests/project_frame_rate_test.lua
 "$LUA" tests/live_fade_bar_test.lua

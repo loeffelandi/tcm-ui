@@ -171,6 +171,20 @@ local plain_roles, plain_folders = hostmod.assign_tracks({
 eq(plain_roles[1], nil, "a plain track is not an executor")
 eq(#plain_folders, 0, "a plain track adds no folder")
 
+local shifted_roles = hostmod.assign_tracks({
+	{ name = "Audio", index = 0, depth = 0 },
+	{ name = "TC", index = 1, depth = 0 },
+	{ name = "Main", index = 2, depth = 1 },
+	{ name = "Marker", index = 3, depth = 0 },
+	{ name = "Drums", index = 4, depth = 0 },
+	{ name = "Other", index = 5, depth = 0 },
+	{ name = "Test", index = 6, depth = -1 },
+})
+eq(shifted_roles[3].subtrack, "", "Main stays the folder track")
+eq(shifted_roles[4].subtrack, "Marker", "Marker stays on its own track")
+eq(shifted_roles[6].subtrack, "Other", "Other stays on its own track")
+eq(shifted_roles[1], nil, "a leading audio track is not an executor")
+
 local untouched = timeline.plan({}, {}, markers_of(mr24))
 eq(#untouched.writes, 0, "no cues write nothing")
 eq(#untouched.deletes, 0, "Mr24 markers are not deleted")

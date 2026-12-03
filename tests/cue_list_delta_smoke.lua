@@ -48,10 +48,10 @@ if script:find("Delta", 1, true) and script:find("Zeit", 1, true) then
 else
 	bad("Delta heading missing")
 end
-if script:find("gap_text", 1, true) and script:find("time_text", 1, true) then
-	ok("countdown stays on Zeit and delta uses the gap")
+if script:find("delta_text", 1, true) and script:find("time_text", 1, true) then
+	ok("countdown is on Delta and Zeit keeps the cue time")
 else
-	bad("live countdown and delta are mixed")
+	bad("live countdown is not on Delta")
 end
 
 local rows = host.list_cue_rows()

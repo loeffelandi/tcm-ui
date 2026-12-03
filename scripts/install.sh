@@ -1,13 +1,11 @@
 #!/bin/sh
 # Install TCM-UI for a new REAPER user.
-# Downloads SWS and ReaImGui when they are missing, copies the Sustain theme,
-# registers the cue list, selects the theme, and opens the window.
-# Does not save the open project.
+# Downloads SWS and ReaImGui when they are missing, registers the cue list,
+# and opens the window. Does not select a theme or save the open project.
 set -eu
 CDPATH=
 
 root=$(cd -- "$(dirname "$0")/.." && pwd)
-theme_source="$root/themes/Sustain.ReaperThemeZip"
 
 resource_path() {
 	case "$(uname -s)" in
@@ -196,21 +194,16 @@ EOF
 
 resource=$(resource_path)
 reaper=$(reaper_bin)
-ini="$resource/reaper.ini"
 scripts="$resource/Scripts/TCM-UI"
-theme_dest="$resource/ColorThemes/Sustain.ReaperThemeZip"
 report="$resource/Scripts/TCM-UI/install-report.txt"
 
-[ -f "$theme_source" ] || fail "Theme not found: $theme_source"
 [ -d "$resource" ] || fail "REAPER has no resource folder yet. Start REAPER once, then run this again: $resource"
 
-mkdir -p "$scripts" "$resource/ColorThemes"
+mkdir -p "$scripts"
 install_plugins
-cp -f "$theme_source" "$theme_dest"
 
 lua_root=$(host_path "$root")
 lua_scripts=$(host_path "$scripts")
-lua_theme=$(host_path "$theme_dest")
 lua_report=$(host_path "$report")
 
 write_loader() {
@@ -224,12 +217,13 @@ EOF
 
 write_loader "tcm-cues.lua" "tcm-cues.lua"
 write_loader "tcm-new-cue.lua" "tcm-new-cue.lua"
+write_loader "tcm-track-color.lua" "tcm-track-color.lua"
 
 cat > "$scripts/tcm-finish-install.lua" <<EOF
--- One shot from scripts/install.sh. Selects the theme and opens the cue list.
-local theme = [[$lua_theme]]
+-- One shot from scripts/install.sh. Registers the scripts and opens the cue list.
 local cues = [[$lua_scripts/tcm-cues.lua]]
 local new_cue = [[$lua_scripts/tcm-new-cue.lua]]
+local track_color = [[$lua_scripts/tcm-track-color.lua]]
 local report_path = [[$lua_report]]
 
 local function named_id(command)
@@ -243,11 +237,8 @@ local function named_id(command)
 	return "_" .. name
 end
 
-local theme_ok = false
-if reaper.OpenColorThemeFile then
-	theme_ok = pcall(reaper.OpenColorThemeFile, theme)
-end
 reaper.AddRemoveReaScript(true, 0, new_cue, true)
+reaper.AddRemoveReaScript(true, 0, track_color, true)
 local cues_command = reaper.AddRemoveReaScript(true, 0, cues, true)
 local startup_id = named_id(cues_command)
 local startup_ok = false
@@ -256,7 +247,6 @@ if startup_id ~= "" and reaper.NF_SetGlobalStartupAction then
 end
 local file = io.open(report_path, "w")
 if file then
-	file:write("theme " .. tostring(theme_ok) .. "\n")
 	file:write("startup " .. tostring(startup_ok) .. " " .. startup_id .. "\n")
 	file:close()
 end
@@ -268,40 +258,13 @@ if pgrep -x REAPER >/dev/null 2>&1 || pgrep -x reaper >/dev/null 2>&1; then
 	running=1
 fi
 
-if [ "$running" -eq 0 ] && [ -f "$ini" ]; then
-	mode=$(stat -f %OLp "$ini" 2>/dev/null || stat -c %a "$ini")
-	tmp=$(mktemp)
-	awk -v path="$lua_theme" '
-		BEGIN { placed = 0; in_reaper = 0 }
-		/^lastthemefn5=/ { next }
-		/^\[/ {
-			if (in_reaper && !placed) {
-				print "lastthemefn5=" path
-				placed = 1
-			}
-			in_reaper = ($0 == "[REAPER]")
-		}
-		{ print }
-		END {
-			if (!placed) {
-				if (!in_reaper) print "[REAPER]"
-				print "lastthemefn5=" path
-			}
-		}
-	' "$ini" > "$tmp"
-	mv "$tmp" "$ini"
-	if [ -n "$mode" ]; then
-		chmod "$mode" "$ini"
-	fi
-fi
-
 if [ "$fetched" -eq 1 ] && [ "$running" -eq 1 ]; then
 	printf '%s\n' "SWS and ReaImGui are installed. Quit REAPER and run this script again so they load. macOS may ask once, in Privacy & Security, to allow them."
 	exit 0
 fi
 
 if [ ! -x "$reaper" ] && [ ! -f "$reaper" ]; then
-	printf '%s\n' "REAPER was not found. Theme and scripts are installed. Start REAPER and run Scripts/TCM-UI/tcm-finish-install.lua once."
+	printf '%s\n' "REAPER was not found. Scripts are installed. Start REAPER and run Scripts/TCM-UI/tcm-finish-install.lua once."
 	exit 0
 fi
 
@@ -325,5 +288,5 @@ if [ -f "$report" ]; then
 	printf '%s\n' "TCM-UI is installed. The cue list opens with REAPER."
 	cat "$report"
 else
-	printf '%s\n' "Theme and scripts are installed. REAPER did not finish the setup. Quit REAPER and run Scripts/TCM-UI/tcm-finish-install.lua once."
+	printf '%s\n' "Scripts are installed. REAPER did not finish the setup. Quit REAPER and run Scripts/TCM-UI/tcm-finish-install.lua once."
 fi
