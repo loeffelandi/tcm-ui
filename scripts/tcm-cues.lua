@@ -85,6 +85,7 @@ end
 local buffers = {}
 local active = {}
 local edit_field = {}
+local edit_session = {}
 local selected = {}
 local anchor = nil
 local rename_text = ""
@@ -283,13 +284,17 @@ end
 local function cell(marker_id, key, value, width, kind)
 	local token = tostring(marker_id) .. key
 	local was_active = active[token] == true
-	if buffers[token] == nil or not was_active then
+	if not edit_session[token] then
 		buffers[token] = value or ""
+		edit_session[token] = true
 	end
 	reaper.ImGui_SetNextItemWidth(ctx, width)
 	local previous = buffers[token]
 	local changed, new_value = reaper.ImGui_InputText(ctx, "##" .. token, previous)
 	local now_active = reaper.ImGui_IsItemActive(ctx)
+	if reaper.ImGui_IsItemFocused and reaper.ImGui_IsItemFocused(ctx) then
+		now_active = true
+	end
 	active[token] = now_active
 	if changed then
 		if kind then
@@ -301,6 +306,7 @@ local function cell(marker_id, key, value, width, kind)
 	local text = buffers[token]
 	if now_active and enter_pressed() then
 		buffers[token .. "#sent"] = text
+		active[token] = false
 		return true, text
 	end
 	if was_active and not now_active then
@@ -388,6 +394,7 @@ local function field_cell(marker_id, key, value, hit, kind)
 		edit_field[token] = true
 	elseif edit_field[token] == true then
 		edit_field[token] = nil
+		edit_session[token] = nil
 	end
 	return changed, text
 end
@@ -448,10 +455,35 @@ local menu_rows
 local menu_pending
 local menu_pending_rows
 
+local close_edits = false
+local open_edit = nil
+
 local function clear_edits()
 	for key in pairs(edit_field) do
 		edit_field[key] = nil
+		edit_session[key] = nil
 	end
+end
+
+local function settle_edits()
+	if not close_edits then
+		return
+	end
+	local token = open_edit
+	local still = false
+	for key, value in pairs(edit_field) do
+		if value and active[key] then
+			still = true
+		else
+			edit_field[key] = nil
+			edit_session[key] = nil
+		end
+	end
+	if not still and token then
+		edit_field[token] = "focus"
+	end
+	close_edits = false
+	open_edit = nil
 end
 
 function watch(marker_id, edit_token)
@@ -464,13 +496,14 @@ function watch(marker_id, edit_token)
 		if not (gesture == "click" and was) then
 			selected, anchor = view.apply_click(active_rows, selected, anchor, marker_id, gesture)
 		end
-		clear_edits()
+		close_edits = true
+		open_edit = nil
 		if gesture == "click" and was and edit_token then
 			anchor = marker_id
 			if tostring(edit_token):sub(-7) == "command" then
 				reaper.ImGui_OpenPopup(ctx, "cmd-" .. marker_id)
 			else
-				edit_field[edit_token] = "focus"
+				open_edit = edit_token
 			end
 		end
 	end
@@ -1005,6 +1038,7 @@ local function draw_rows(drawn, all_rows, show_executor, position, marked, do_sc
 					edit_field[time_token] = true
 				elseif edit_field[time_token] == true then
 					edit_field[time_token] = nil
+					edit_session[time_token] = nil
 				end
 				if time_changed then
 					local time = tonumber(time_text)
@@ -1061,6 +1095,7 @@ local function draw_rows(drawn, all_rows, show_executor, position, marked, do_sc
 					edit_field[delta_token] = true
 				elseif edit_field[delta_token] == true then
 					edit_field[delta_token] = nil
+					edit_session[delta_token] = nil
 				end
 				if delta_changed then
 					local moved = view.time_from_delta(all_rows, marker_id, delta_text, delta_mode)
@@ -1503,6 +1538,7 @@ local function loop()
 		else
 			draw_rows(filtered, rows, true, position, marked, do_scroll, "cues")
 		end
+		settle_edits()
 		if menu_pending then
 			reaper.ImGui_OpenPopup(ctx, "cue-row")
 			menu_id = menu_pending
