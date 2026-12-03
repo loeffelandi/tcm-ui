@@ -1,0 +1,51 @@
+package.path = "src/?.lua;" .. package.path
+
+local view = require("cue_list")
+
+local failures = 0
+
+local function fail(message)
+	failures = failures + 1
+	io.stderr:write(message .. "\n")
+end
+
+local function eq(actual, expected, message)
+	if actual ~= expected then
+		fail(message .. ": expected " .. tostring(expected) .. ", got " .. tostring(actual))
+	end
+end
+
+local cue = { time = 10, fade = "4", delay = "5" }
+eq(view.fade_remaining(cue, 10, true), 1, "full bar")
+eq(view.fade_remaining(cue, 12, true), 0.5, "half bar")
+eq(view.fade_remaining(cue, 14, true), nil, "ended fade")
+eq(view.fade_remaining(cue, 9, true), nil, "cue has not started")
+eq(view.fade_remaining({ time = 10, fade = "" }, 11, true), nil, "empty fade")
+eq(view.fade_remaining({ time = 10, fade = "0" }, 11, true), nil, "zero fade")
+eq(view.fade_remaining({ time = 10, fade = "ab" }, 11, true), nil, "fade is not a number")
+eq(view.fade_remaining(cue, 12, false), nil, "live mode off")
+eq(view.fade_remaining({ time = 10, fade = "2", delay = "5" }, 11, true), 0.5, "delay does not extend the bar")
+eq(view.fade_remaining({ time = 10, fade = "2", delay = "5" }, 14, true), nil, "delay does not move the fade")
+
+local later = view.time_text({ marker_id = 2, time = 20 }, 12, true, 1)
+eq(later, "-8.0s", "countdown stays")
+
+local source = assert(io.open("src/cue_list.lua", "r"))
+local body = source:read("*a")
+source:close()
+if body:lower():find("reaper", 1, true) then
+	fail("module references the host")
+end
+
+local script = assert(io.open("scripts/tcm-cues.lua", "r"))
+local script_body = script:read("*a")
+script:close()
+if not script_body:find("fade_remaining", 1, true) then
+	fail("cue list does not draw from the fraction")
+end
+
+if failures > 0 then
+	io.stderr:write(failures .. " failed\n")
+	os.exit(1)
+end
+print("ok")

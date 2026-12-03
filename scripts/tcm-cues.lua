@@ -1,0 +1,687 @@
+-- Cue list. Columns line up with Zeit, Executor, Cue, Name, Befehl, Fade, and Delay.
+-- Search, the selected executor, and the layout decide which rows are visible.
+-- Befehl is a dropdown. A selection shares command, fade, delay, and rename.
+
+local function root_dir()
+	local source = debug.getinfo(1, "S").source
+	if source:sub(1, 1) == "@" then
+		source = source:sub(2)
+	end
+	local dir = source:match("^(.*)/") or "."
+	for _ = 1, 8 do
+		local probe = io.open(dir .. "/src/session.lua", "r")
+		if probe then
+			probe:close()
+			return dir
+		end
+		local parent = dir:match("^(.*)/[^/]+$")
+		if not parent then
+			break
+		end
+		dir = parent
+	end
+	return nil
+end
+
+local root = root_dir()
+if not root then
+	reaper.MB("TCM-UI module folder was not found.", "TCM-UI", 0)
+	return
+end
+package.path = root .. "/src/?.lua;" .. package.path
+
+if not reaper.ImGui_CreateContext then
+	reaper.MB("ReaImGui is not installed.", "TCM-UI", 0)
+	return
+end
+
+local host = require("reaper_host").new()
+local view = require("cue_list")
+local colors = require("cue_color")
+local frames = require("project_frame_rate")
+local palette = require("sustain_palette")
+local guarded
+local ctx = reaper.ImGui_CreateContext("TCM-Cues")
+local ui_font = reaper.ImGui_CreateFont(root .. "/themes/Sustain/DMSans-Regular.ttf")
+reaper.ImGui_Attach(ctx, ui_font)
+local buffers = {}
+local active = {}
+local edit_field = {}
+local selected = {}
+local anchor = nil
+local rename_text = ""
+local interval_text = ""
+local search_text = ""
+local filter_on = false
+local layout = "liste"
+local live = false
+local tab_name = nil
+local scrolled_mark = nil
+local rate_ready = false
+
+local commands = { "", "Go", "Goto", "Top", "On", "Off", "Kill" }
+local marked_row = (palette.imgui(palette.accent) & ~0xFF) | 0x66
+local match_color = palette.imgui(palette.hover)
+local accent_fill = palette.imgui(palette.accent)
+local accent_text = palette.imgui(palette.background)
+
+local theme_colors = {
+	{ "ImGui_Col_WindowBg", palette.imgui(palette.background) },
+	{ "ImGui_Col_ChildBg", palette.imgui(palette.raised) },
+	{ "ImGui_Col_Text", palette.imgui(palette.text) },
+	{ "ImGui_Col_TextDisabled", palette.imgui(palette.muted) },
+	{ "ImGui_Col_FrameBg", palette.imgui(palette.well) },
+	{ "ImGui_Col_Button", palette.imgui(palette.raised) },
+	{ "ImGui_Col_ButtonHovered", palette.imgui(palette.alternate) },
+	{ "ImGui_Col_ButtonActive", palette.imgui(palette.dim) },
+	{ "ImGui_Col_Header", marked_row },
+	{ "ImGui_Col_HeaderHovered", (palette.imgui(palette.hover) & ~0xFF) | 0x99 },
+	{ "ImGui_Col_TableHeaderBg", palette.imgui(palette.raised) },
+	{ "ImGui_Col_TableBorderStrong", palette.imgui(palette.alternate) },
+	{ "ImGui_Col_TableBorderLight", palette.imgui(palette.alternate) },
+	{ "ImGui_Col_Border", palette.imgui(palette.alternate) },
+	{ "ImGui_Col_PopupBg", palette.imgui(palette.raised) },
+	{ "ImGui_Col_CheckMark", accent_fill },
+	{ "ImGui_Col_FrameBgHovered", palette.imgui(palette.alternate) },
+	{ "ImGui_Col_FrameBgActive", palette.imgui(palette.dim) },
+	{ "ImGui_Col_Tab", palette.imgui(palette.raised) },
+	{ "ImGui_Col_TabHovered", palette.imgui(palette.alternate) },
+	{ "ImGui_Col_TabSelected", accent_fill },
+	{ "ImGui_Col_NavHighlight", accent_fill },
+	{ "ImGui_Col_TitleBg", palette.imgui(palette.background) },
+	{ "ImGui_Col_TitleBgActive", palette.imgui(palette.raised) },
+	{ "ImGui_Col_Separator", palette.imgui(palette.alternate) },
+	{ "ImGui_Col_ScrollbarGrab", palette.imgui(palette.alternate) },
+	{ "ImGui_Col_ScrollbarGrabHovered", palette.imgui(palette.hover) },
+	{ "ImGui_Col_ScrollbarGrabActive", palette.imgui(palette.dim) },
+}
+
+local function push_theme()
+	local count = 0
+	for _, row in ipairs(theme_colors) do
+		if reaper[row[1]] then
+			reaper.ImGui_PushStyleColor(ctx, reaper[row[1]](), row[2])
+			count = count + 1
+		end
+	end
+	return count
+end
+
+local function table_flags()
+	local flag = 0
+	for _, name in ipairs({
+		"ImGui_TableFlags_Borders",
+		"ImGui_TableFlags_RowBg",
+		"ImGui_TableFlags_ScrollY",
+		"ImGui_TableFlags_Resizable",
+		"ImGui_TableFlags_SizingStretchProp",
+	}) do
+		if reaper[name] then
+			flag = flag | reaper[name]()
+		end
+	end
+	return flag
+end
+
+local function shift_down()
+	if not reaper.ImGui_GetKeyMods or not reaper.ImGui_Mod_Shift then
+		return false
+	end
+	return (reaper.ImGui_GetKeyMods(ctx) & reaper.ImGui_Mod_Shift()) ~= 0
+end
+
+local function cell(marker_id, key, value, width)
+	local token = tostring(marker_id) .. key
+	if buffers[token] == nil or not active[token] then
+		buffers[token] = value or ""
+	end
+	reaper.ImGui_SetNextItemWidth(ctx, width)
+	local changed, new_value = reaper.ImGui_InputText(ctx, "##" .. token, buffers[token])
+	active[token] = reaper.ImGui_IsItemActive(ctx)
+	if changed then
+		buffers[token] = new_value
+	end
+	return changed, new_value or buffers[token]
+end
+
+local function draw_highlight(text, hit)
+	local before = text:sub(1, hit.start - 1)
+	local match = text:sub(hit.start, hit.start + hit.length - 1)
+	local after = text:sub(hit.start + hit.length)
+	local clicked = false
+	if before ~= "" then
+		reaper.ImGui_Text(ctx, before)
+		clicked = reaper.ImGui_IsItemClicked(ctx)
+		reaper.ImGui_SameLine(ctx, 0, 0)
+	end
+	if reaper.ImGui_TextColored then
+		reaper.ImGui_TextColored(ctx, match_color, match)
+	else
+		reaper.ImGui_Text(ctx, match)
+	end
+	clicked = clicked or reaper.ImGui_IsItemClicked(ctx)
+	if after ~= "" then
+		reaper.ImGui_SameLine(ctx, 0, 0)
+		reaper.ImGui_Text(ctx, after)
+		clicked = clicked or reaper.ImGui_IsItemClicked(ctx)
+	end
+	return clicked
+end
+
+local function field_cell(marker_id, key, value, hit)
+	local token = tostring(marker_id) .. key
+	local matched = hit and hit.field == key
+	if matched and not edit_field[token] then
+		if draw_highlight(value or "", hit) then
+			edit_field[token] = "focus"
+		end
+		return false, value
+	end
+	if edit_field[token] == "focus" and reaper.ImGui_SetKeyboardFocusHere then
+		reaper.ImGui_SetKeyboardFocusHere(ctx)
+	end
+	local changed, text = cell(marker_id, key, value, -1)
+	if edit_field[token] == "focus" then
+		edit_field[token] = true
+	elseif edit_field[token] and not active[token] then
+		edit_field[token] = nil
+	end
+	return changed, text
+end
+
+local function selection_count()
+	local count = 0
+	for _, on in pairs(selected) do
+		if on then
+			count = count + 1
+		end
+	end
+	return count
+end
+
+local function target_ids(rows, edited_id)
+	if selection_count() > 1 and selected[edited_id] then
+		local ids = {}
+		for _, row in ipairs(rows) do
+			if row.marker_id and selected[row.marker_id] then
+				ids[#ids + 1] = row.marker_id
+			end
+		end
+		return ids
+	end
+	return { edited_id }
+end
+
+local function apply_patch(rows, edited_id, patch)
+	for _, marker_id in ipairs(target_ids(rows, edited_id)) do
+		local edited = host.apply_cue_fields(marker_id, patch)
+		if edited and not edited.accepted then
+			return false
+		end
+	end
+	return true
+end
+
+local function select_row(rows, marker_id, value)
+	if shift_down() and anchor then
+		local first, last
+		for index, row in ipairs(rows) do
+			if row.marker_id == anchor then
+				first = index
+			end
+			if row.marker_id == marker_id then
+				last = index
+			end
+		end
+		if first and last then
+			if first > last then
+				first, last = last, first
+			end
+			for index = first, last do
+				local id = rows[index].marker_id
+				if id then
+					selected[id] = true
+				end
+			end
+			return
+		end
+	end
+	selected[marker_id] = value
+	anchor = marker_id
+end
+
+local icon_idle = palette.imgui(palette.text)
+local icon_armed = palette.imgui(palette.background)
+
+local function paint_icon(kind, x, y, color)
+	local draw = reaper.ImGui_GetWindowDrawList(ctx)
+	local function line(x1, y1, x2, y2)
+		reaper.ImGui_DrawList_AddLine(draw, x1, y1, x2, y2, color, 1.4)
+	end
+	if kind == "search" then
+		reaper.ImGui_DrawList_AddCircle(draw, x + 5, y + 5, 3, color, 12, 1.4)
+		line(x + 7.2, y + 7.2, x + 11, y + 11)
+	elseif kind == "filter" then
+		line(x + 1, y + 2, x + 11, y + 2)
+		line(x + 2, y + 2, x + 6, y + 7)
+		line(x + 10, y + 2, x + 6, y + 7)
+		line(x + 6, y + 7, x + 6, y + 11)
+	elseif kind == "list" then
+		line(x + 1, y + 2, x + 11, y + 2)
+		line(x + 1, y + 6, x + 11, y + 6)
+		line(x + 1, y + 10, x + 11, y + 10)
+	elseif kind == "columns" then
+		reaper.ImGui_DrawList_AddRect(draw, x + 1, y + 1, x + 5, y + 11, color, 0, 0, 1.4)
+		reaper.ImGui_DrawList_AddRect(draw, x + 7, y + 1, x + 11, y + 11, color, 0, 0, 1.4)
+	elseif kind == "tabs" then
+		reaper.ImGui_DrawList_AddRect(draw, x + 1, y + 4, x + 11, y + 11, color, 0, 0, 1.4)
+		line(x + 1, y + 4, x + 5, y + 1)
+		line(x + 5, y + 1, x + 8, y + 4)
+	elseif kind == "live" then
+		reaper.ImGui_DrawList_AddCircle(draw, x + 6, y + 6, 3.5, color, 12, 1.4)
+	elseif kind == "select" then
+		line(x + 2, y + 6, x + 5, y + 10)
+		line(x + 5, y + 10, x + 11, y + 2)
+	elseif kind == "clear" then
+		line(x + 2, y + 2, x + 10, y + 10)
+		line(x + 10, y + 2, x + 2, y + 10)
+	elseif kind == "rename" then
+		line(x + 2, y + 10, x + 9, y + 3)
+		line(x + 8, y + 2, x + 11, y + 5)
+		line(x + 2, y + 10, x + 4, y + 10)
+	end
+end
+
+local function icon_beside(kind)
+	local x, y = reaper.ImGui_GetCursorScreenPos(ctx)
+	reaper.ImGui_Dummy(ctx, 14, 14)
+	paint_icon(kind, x + 1, y + 1, icon_idle)
+	reaper.ImGui_SameLine(ctx)
+end
+
+local function icon_button(label, kind, armed, inline)
+	if armed then
+		reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_Button(), accent_fill)
+		reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_Text(), accent_text)
+	end
+	local pressed = reaper.ImGui_Button(ctx, "  " .. label)
+	local min_x, min_y = reaper.ImGui_GetItemRectMin(ctx)
+	local _, max_y = reaper.ImGui_GetItemRectMax(ctx)
+	paint_icon(kind, min_x + 5, min_y + (max_y - min_y - 12) / 2, armed and icon_armed or icon_idle)
+	if armed then
+		reaper.ImGui_PopStyleColor(ctx, 2)
+	end
+	if inline ~= false then
+		reaper.ImGui_SameLine(ctx)
+	end
+	return pressed
+end
+
+local function layout_button(id, label, kind)
+	if icon_button(label, kind, layout == id, true) then
+		layout = id
+	end
+end
+
+local function imgui_color(native)
+	if not native or native == 0 then
+		return palette.imgui(palette.well)
+	end
+	local rgb = native % 16777216
+	local red = rgb % 256
+	local green = math.floor(rgb / 256) % 256
+	local blue = math.floor(rgb / 65536) % 256
+	return ((red * 256 + green) * 256 + blue) * 256 + 255
+end
+
+local function native_from_imgui(color)
+	local red = math.floor(color / 16777216) % 256
+	local green = math.floor(color / 65536) % 256
+	local blue = math.floor(color / 256) % 256
+	return red + green * 256 + blue * 65536 + 16777216
+end
+
+local function color_swatch(row)
+	local shown = colors.shown(row.cue_color, row.executor_color)
+	local popup = "farbe" .. tostring(row.marker_id)
+	if reaper.ImGui_ColorButton(ctx, popup, imgui_color(shown), 0, 14, 14) then
+		reaper.ImGui_OpenPopup(ctx, popup)
+	end
+	if reaper.ImGui_BeginPopup(ctx, popup) then
+		local own = row.cue_color ~= 0 and row.cue_color or shown
+		local changed, picked = reaper.ImGui_ColorEdit3(ctx, "Cue##" .. popup, imgui_color(own))
+		if changed then
+			reaper.Undo_BeginBlock()
+			host.set_cue_color(row.marker_id, native_from_imgui(picked))
+			reaper.Undo_EndBlock("TCM Farbe", -1)
+		end
+		if reaper.ImGui_Button(ctx, "Wie Executor") then
+			reaper.Undo_BeginBlock()
+			host.set_cue_color(row.marker_id, 0)
+			reaper.Undo_EndBlock("TCM Farbe", -1)
+		end
+		if row.folder and row.folder ~= "" then
+			local exec_changed, exec_picked = reaper.ImGui_ColorEdit3(ctx, "Executor##" .. popup, imgui_color(row.executor_color))
+			if exec_changed then
+				reaper.Undo_BeginBlock()
+				host.set_executor_color(row.folder, native_from_imgui(exec_picked))
+				reaper.Undo_EndBlock("TCM Farbe", -1)
+			end
+		end
+		reaper.ImGui_EndPopup(ctx)
+	end
+end
+
+local function frame_control()
+	local rate = host.frame_rate()
+	if not rate_ready then
+		rate_ready = true
+		if type(rate) ~= "number" or rate <= 0 then
+			reaper.Undo_BeginBlock()
+			host.set_frame_rate(30)
+			reaper.Undo_EndBlock("TCM Framerate", -1)
+			rate = host.frame_rate()
+		end
+	end
+	local shown = frames.display(rate)
+	local label = tostring(shown)
+	if shown == math.floor(shown) then
+		label = tostring(math.floor(shown))
+	end
+	reaper.ImGui_SetNextItemWidth(ctx, 72)
+	if reaper.ImGui_BeginCombo(ctx, "Framerate", label) then
+		for _, choice in ipairs({ 25, 30 }) do
+			if reaper.ImGui_Selectable(ctx, tostring(choice) .. "##fps" .. choice, math.floor(shown + 0.5) == choice) then
+				reaper.Undo_BeginBlock()
+				host.set_frame_rate(choice)
+				reaper.Undo_EndBlock("TCM Framerate", -1)
+			end
+		end
+		reaper.ImGui_EndCombo(ctx)
+	end
+	reaper.ImGui_SameLine(ctx)
+end
+
+local function with_marked(filtered, rows, marked)
+	for _, row in ipairs(filtered) do
+		if row.marker_id == marked then
+			return filtered
+		end
+	end
+	for _, row in ipairs(rows) do
+		if row.marker_id == marked then
+			local copy = view.visible({ row }, "", false, nil)
+			if copy[1] then
+				filtered[#filtered + 1] = copy[1]
+			end
+			break
+		end
+	end
+	table.sort(filtered, function(left, right)
+		return (left.time or 0) < (right.time or 0)
+	end)
+	return filtered
+end
+
+local function draw_rows(drawn, all_rows, show_executor, position, marked, do_scroll)
+	local columns = show_executor and 9 or 8
+	local _, height = reaper.ImGui_GetContentRegionAvail(ctx)
+	if not reaper.ImGui_BeginTable(ctx, "cues" .. tostring(show_executor) .. tostring(drawn[1] and drawn[1].folder or ""), columns, table_flags(), 0, height) then
+		return
+	end
+	reaper.ImGui_TableSetupColumn(ctx, " ")
+	reaper.ImGui_TableSetupColumn(ctx, "Zeit")
+	reaper.ImGui_TableSetupColumn(ctx, "Delta")
+	if show_executor then
+		reaper.ImGui_TableSetupColumn(ctx, "Executor")
+	end
+	reaper.ImGui_TableSetupColumn(ctx, "Cue")
+	reaper.ImGui_TableSetupColumn(ctx, "Name")
+	reaper.ImGui_TableSetupColumn(ctx, "Befehl")
+	reaper.ImGui_TableSetupColumn(ctx, "Fade")
+	reaper.ImGui_TableSetupColumn(ctx, "Delay")
+	reaper.ImGui_TableHeadersRow(ctx)
+	for _, row in ipairs(drawn) do
+		local marker_id = row.marker_id
+		if marker_id then
+			reaper.ImGui_TableNextRow(ctx)
+			if marker_id == marked and reaper.ImGui_TableSetBgColor and reaper.ImGui_TableBgTarget_RowBg0 then
+				reaper.ImGui_TableSetBgColor(ctx, reaper.ImGui_TableBgTarget_RowBg0(), marked_row, -1)
+			end
+			reaper.ImGui_TableNextColumn(ctx)
+			local toggled, checked = reaper.ImGui_Checkbox(ctx, "##sel" .. marker_id, selected[marker_id] == true)
+			if toggled then
+				select_row(drawn, marker_id, checked)
+			end
+			reaper.ImGui_SameLine(ctx)
+			color_swatch(row)
+			reaper.ImGui_TableNextColumn(ctx)
+			local time_token = tostring(marker_id) .. "time"
+			if edit_field[time_token] == "focus" and reaper.ImGui_SetKeyboardFocusHere then
+				reaper.ImGui_SetKeyboardFocusHere(ctx)
+				edit_field[time_token] = true
+			end
+			local remaining = view.fade_remaining(row, position, live)
+			if remaining and not active[time_token] and not edit_field[time_token] then
+				reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_PlotHistogram(), accent_fill)
+				reaper.ImGui_PushStyleColor(ctx, reaper.ImGui_Col_Text(), accent_text)
+				reaper.ImGui_ProgressBar(ctx, remaining, -1, 0, string.format("%.3f", tonumber(row.time) or 0))
+				reaper.ImGui_PopStyleColor(ctx, 2)
+				if reaper.ImGui_IsItemClicked(ctx) then
+					edit_field[time_token] = "focus"
+				end
+			else
+				local time_value = view.time_text(row, position, live, marked)
+				local time_changed, time_text = cell(marker_id, "time", time_value, -1)
+				if edit_field[time_token] == true and not active[time_token] then
+					edit_field[time_token] = nil
+				end
+				if time_changed then
+					local time = tonumber(time_text)
+					if time then
+						host.apply_cue_time(marker_id, time)
+					end
+				end
+			end
+			reaper.ImGui_TableNextColumn(ctx)
+			local delta_changed, delta_text = cell(marker_id, "delta", view.gap_text(all_rows, marker_id), -1)
+			if delta_changed then
+				local moved = view.time_from_delta(all_rows, marker_id, delta_text)
+				if moved then
+					host.apply_cue_time(marker_id, moved)
+				end
+			end
+			if show_executor then
+				reaper.ImGui_TableNextColumn(ctx)
+				reaper.ImGui_Text(ctx, row.folder or "")
+			end
+			reaper.ImGui_TableNextColumn(ctx)
+			local cue_changed, cue_text = field_cell(marker_id, "cue_number", row.cue_number or "", row.hit)
+			if cue_changed then
+				host.apply_cue_fields(marker_id, { cue_number = cue_text })
+			end
+			reaper.ImGui_TableNextColumn(ctx)
+			local name_changed, name_text = field_cell(marker_id, "cue_name", row.cue_name or "", row.hit)
+			if name_changed then
+				host.apply_cue_fields(marker_id, { cue_name = name_text })
+			end
+			reaper.ImGui_TableNextColumn(ctx)
+			if row.hit and row.hit.field == "command" then
+				draw_highlight(row.command or "", row.hit)
+				reaper.ImGui_SameLine(ctx)
+			end
+			local preview = row.command ~= "" and row.command or "—"
+			if reaper.ImGui_BeginCombo(ctx, "##befehl" .. marker_id, preview) then
+				for _, choice in ipairs(commands) do
+					local label = choice ~= "" and choice or "—"
+					if reaper.ImGui_Selectable(ctx, label .. "##" .. choice .. marker_id, choice == (row.command or "")) then
+						local ok = apply_patch(all_rows, marker_id, { command = choice })
+						if not ok then
+							buffers[tostring(marker_id) .. "command"] = row.command or ""
+						end
+					end
+				end
+				reaper.ImGui_EndCombo(ctx)
+			end
+			reaper.ImGui_TableNextColumn(ctx)
+			local fade_changed, fade_text = cell(marker_id, "fade", row.fade or "", -1)
+			if fade_changed then
+				apply_patch(all_rows, marker_id, { fade = fade_text })
+			end
+			reaper.ImGui_TableNextColumn(ctx)
+			local delay_changed, delay_text = cell(marker_id, "delay", row.delay or "", -1)
+			if delay_changed then
+				apply_patch(all_rows, marker_id, { delay = delay_text })
+			end
+			if do_scroll and marker_id == marked and reaper.ImGui_SetScrollHereY then
+				reaper.ImGui_SetScrollHereY(ctx, 0.25)
+				scrolled_mark = marked
+			end
+		end
+	end
+	reaper.ImGui_EndTable(ctx)
+end
+
+local function loop()
+	local theme_count = push_theme()
+	reaper.ImGui_SetNextWindowDockID(ctx, 0, reaper.ImGui_Cond_Once())
+	reaper.ImGui_SetNextWindowPos(ctx, 120, 80, reaper.ImGui_Cond_Once())
+	reaper.ImGui_SetNextWindowSize(ctx, 1100, 680, reaper.ImGui_Cond_Once())
+	local visible, open = reaper.ImGui_Begin(ctx, "TCM Cues", true)
+	if visible then
+		reaper.ImGui_PushFont(ctx, ui_font, 16)
+		local rows = host.list_cue_rows()
+		local position = host.play_position()
+		local context = host.track_context()
+		local executor = context and context.folder or ""
+		local marked = view.last_played(rows, position)
+		local filtered = view.visible(rows, search_text, filter_on, executor)
+		if live and marked ~= nil then
+			filtered = with_marked(filtered, rows, marked)
+		end
+		local marked_folder = marked and view.folder_of(rows, marked) or ""
+		local names = view.folders(filtered)
+		if layout == "tabs" then
+			if live and marked_folder ~= "" then
+				tab_name = marked_folder
+			end
+			local known = false
+			for _, name in ipairs(names) do
+				if name == tab_name then
+					known = true
+				end
+			end
+			if not known then
+				tab_name = names[1]
+			end
+		end
+		local displayed = filtered
+		if layout == "tabs" then
+			displayed = view.for_folder(filtered, tab_name or "")
+		end
+		if not live then
+			scrolled_mark = nil
+		end
+		local do_scroll = live and marked ~= nil and marked ~= scrolled_mark
+
+		icon_beside("search")
+		reaper.ImGui_SetNextItemWidth(ctx, 180)
+		_, search_text = reaper.ImGui_InputText(ctx, "Suche", search_text)
+		reaper.ImGui_SameLine(ctx)
+		icon_beside("filter")
+		local filter_changed, filter_value = reaper.ImGui_Checkbox(ctx, "Gewählter Executor", filter_on)
+		if filter_changed then
+			filter_on = filter_value
+		end
+		reaper.ImGui_SameLine(ctx)
+		layout_button("liste", "Liste", "list")
+		layout_button("neben", "Nebeneinander", "columns")
+		layout_button("tabs", "Tabs", "tabs")
+		icon_beside("live")
+		local live_changed, live_value = reaper.ImGui_Checkbox(ctx, "Live", live)
+		if live_changed then
+			live = live_value
+		end
+		reaper.ImGui_SameLine(ctx)
+		frame_control()
+		if icon_button("Alle auswählen", "select", false, true) then
+			selected = view.select_all(displayed)
+			anchor = nil
+		end
+		if icon_button("Auswahl aufheben", "clear", false, true) then
+			selected = view.deselect_all()
+			anchor = nil
+		end
+		icon_beside("rename")
+		reaper.ImGui_SetNextItemWidth(ctx, 180)
+		_, rename_text = reaper.ImGui_InputText(ctx, "Name##rename", rename_text)
+		reaper.ImGui_SameLine(ctx)
+		reaper.ImGui_SetNextItemWidth(ctx, 70)
+		_, interval_text = reaper.ImGui_InputText(ctx, "Intervall", interval_text)
+		reaper.ImGui_SameLine(ctx)
+		if icon_button("Umbenennen", "rename", false, false) then
+			local chosen = {}
+			for _, row in ipairs(rows) do
+				if row.marker_id and selected[row.marker_id] then
+					chosen[#chosen + 1] = row
+				end
+			end
+			host.rename_cues(chosen, rename_text, interval_text)
+		end
+
+		if layout == "neben" then
+			local width = reaper.ImGui_GetContentRegionAvail(ctx)
+			local count = #names
+			if count == 0 then
+				reaper.ImGui_Text(ctx, "")
+			end
+			for index, name in ipairs(names) do
+				local column_width = count > 0 and (width / count) or width
+				if reaper.ImGui_BeginChild(ctx, "col" .. name, column_width, 0) then
+					reaper.ImGui_Text(ctx, name)
+					draw_rows(view.for_folder(filtered, name), rows, false, position, marked, do_scroll)
+					reaper.ImGui_EndChild(ctx)
+				end
+				if index < count then
+					reaper.ImGui_SameLine(ctx)
+				end
+			end
+		elseif layout == "tabs" then
+			if reaper.ImGui_BeginTabBar(ctx, "executors") then
+				for _, name in ipairs(names) do
+					local flags = 0
+					if live and name == marked_folder and reaper.ImGui_TabItemFlags_SetSelected then
+						flags = reaper.ImGui_TabItemFlags_SetSelected()
+					end
+					if reaper.ImGui_BeginTabItem(ctx, name, nil, flags) then
+						tab_name = name
+						draw_rows(view.for_folder(filtered, name), rows, false, position, marked, do_scroll)
+						reaper.ImGui_EndTabItem(ctx)
+					end
+				end
+				reaper.ImGui_EndTabBar(ctx)
+			end
+		else
+			draw_rows(filtered, rows, true, position, marked, do_scroll)
+		end
+		reaper.ImGui_PopFont(ctx)
+		reaper.ImGui_End(ctx)
+	end
+	reaper.ImGui_PopStyleColor(ctx, theme_count)
+	if open then
+		reaper.defer(guarded)
+	end
+end
+
+guarded = function()
+	local ok, err = xpcall(loop, debug.traceback)
+	if not ok then
+		local file = io.open("/tmp/tcm-cues-err.txt", "w")
+		if file then
+			file:write(tostring(err))
+			file:close()
+		end
+	end
+end
+
+reaper.defer(guarded)
