@@ -61,11 +61,15 @@ Renaming the folder track MUST cause the next sync to rewrite every marker of th
 - **THEN** each of its cue markers uses the executor "Wash"
 
 ### Requirement: Deleting a cue deletes its marker
-When a cue item is gone, the next sync MUST delete the marker that belonged to it and MUST NOT delete markers that belong to remaining cues or to no cue.
+When a cue item is gone, the next sync MUST delete the marker that belonged to it and MUST NOT delete markers that belong to remaining cues or to no cue. A marker MUST stay when another cue item still references its id.
 
 #### Scenario: Remove one cue
 - **WHEN** one synced cue is deleted, another cue remains, and the 40 Mr24 markers are present, and the user syncs
 - **THEN** the deleted cue's marker is gone, the remaining cue's marker remains, and the 40 Mr24 markers remain
+
+#### Scenario: A shared marker stays
+- **WHEN** a cue item is gone and another cue item still references its marker id
+- **THEN** the marker stays and belongs to the remaining item
 
 ### Requirement: Moving the item moves its marker
 When a landed item's position changes, the system MUST move the linked marker to that position and MUST keep the marker id and the stored marker name. Changing the item length MUST NOT change the marker time.
@@ -86,7 +90,7 @@ The system MUST hide the ruler marker lane after landing. The project markers MU
 - **THEN** the ruler marker lane is hidden and the landed marker ids still exist
 
 ### Requirement: Unlinked markers land on the folder track
-The system MUST place each project marker that is not already linked to a cue item as an item on the executor folder track. Landing MUST NOT create a track for that purpose. The item position MUST be the marker time. The item MUST link that marker id. The stored marker name and id MUST stay unchanged.
+The system MUST place each project marker that is not already linked to a cue item as an item on the executor folder track. Landing MUST NOT create a track for that purpose. The item position MUST be the marker time. The item MUST link that marker id. The stored marker name and id MUST stay unchanged. When the project has no unlinked marker, landing MUST NOT create a track and MUST NOT create an item.
 
 #### Scenario: Mr24 markers sit on Main
 - **WHEN** the executor "Main" has sub-tracks "Drums" and "Other", the project has the 40 Mr24 markers, and none of them are linked to a cue item
@@ -107,6 +111,10 @@ The system MUST place each project marker that is not already linked to a cue it
 #### Scenario: No executor yet
 - **WHEN** the project has unlinked markers and no executor folder
 - **THEN** landing creates a folder named "Main", places those items on that folder track, and creates no child track
+
+#### Scenario: Nothing to land
+- **WHEN** the project has no marker and no cue item
+- **THEN** landing creates no track and no item
 
 ### Requirement: Moving onto a user sub-track keeps the marker
 Moving a landed item from the executor folder track onto a sub-track the user created MUST keep the linked marker id and the stored marker name.

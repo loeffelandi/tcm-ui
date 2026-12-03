@@ -773,7 +773,7 @@ The menu MUST offer Add above and Add below. Each MUST create one cue on the cli
 - **THEN** the new cue is at 5 seconds, its cue number is 2.1, and its cue name is "Cue 2.1"
 
 ### Requirement: The menu deletes the cue
-The menu MUST offer Delete. Delete MUST ask in English whether to delete this cue, or these cues when more than one would be removed, and MUST remove them only after confirmation. When the clicked cue is selected and more than one cue is selected, Delete MUST remove every selected cue. When the clicked cue is not selected, Delete MUST remove only that cue. Delete MUST NOT rewrite the names of the cues that remain.
+The menu MUST offer Delete. Delete MUST ask in English whether to delete this cue, or these cues when more than one would be removed, and MUST remove them only after confirmation. When the clicked cue is selected and more than one cue is selected, Delete MUST remove every selected cue. When the clicked cue is not selected, Delete MUST remove only that cue. Delete MUST NOT rewrite the names of the cues that remain. A marker MUST be removed only when no other cue item references its id.
 
 #### Scenario: Delete asks before it removes a cue
 - **WHEN** the user chooses Delete and declines the question
@@ -786,6 +786,10 @@ The menu MUST offer Delete. Delete MUST ask in English whether to delete this cu
 #### Scenario: Delete removes the selection
 - **WHEN** three cues are selected and the user deletes from the menu of one of them and confirms
 - **THEN** all three cues are gone
+
+#### Scenario: A shared marker stays
+- **WHEN** the user deletes the owner of a marker id that a second item still carries
+- **THEN** the item is gone and the marker stays
 
 ### Requirement: The toolbar explains the syntax
 The toolbar MUST show a Help icon immediately left of the settings gear, with a vertical line between them. The settings gear MUST stay the rightmost control. Opening Help MUST show that test 1 counts up, that test 1x2 repeats a block of names, that a slash sets the step, and that 11x2/0.5 and 11.2 x4/0.2 repeat a block of numbers. The row menu MUST NOT show Help.
@@ -1551,3 +1555,162 @@ Selecting a cue item MUST NOT move the play position and MUST NOT rewrite a mark
 #### Scenario: Playback stays
 - **WHEN** playback is at 8 seconds and the user selects a cue item at 30 seconds
 - **THEN** playback stays at 8 seconds and that marker name and id stay unchanged
+
+### Requirement: The cue list stays responsive with large shows
+With 1000 cues and 40 executors, the cue list MUST stay interactive. Scrolling, live follow, and a row edit MUST NOT become slower as the number of cues outside the viewport grows. A frame MUST do the same order of work as a frame in a 40-cue project, plus the visible rows.
+
+#### Scenario: Scrolling a large show
+- **WHEN** the project has 1000 cues and 40 executors and the user scrolls the list
+- **THEN** rows follow without a visible stall and the sticky header stays in place
+
+#### Scenario: Live follow in a large show
+- **WHEN** live mode is on and the marked cue changes
+- **THEN** the list scrolls that cue into view on that frame
+
+#### Scenario: Editing a row in a large show
+- **WHEN** the user edits a cue field with 1000 cues loaded
+- **THEN** the row shows the new value on the next frame without a whole-list pause
+
+#### Scenario: A repeated cue number
+- **WHEN** the list draws the Cue column for many rows
+- **THEN** the warning for a repeated number appears with the row and does not lag behind the list
+
+### Requirement: A collapsed frame keeps the list alive
+Collapsing, expanding, or clipping the cue window MUST NOT stop the deferred loop or raise an ImGui stack error. After the window is expanded again the list MUST draw the current cues.
+
+#### Scenario: Collapse and expand
+- **WHEN** the user collapses the cue window and expands it again
+- **THEN** the list draws again with the current cues and no ImGui error is shown
+
+#### Scenario: A frame that draws nothing
+- **WHEN** a frame returns before it can draw the window body
+- **THEN** the next frame still draws and no frame is left open
+
+### Requirement: A frame error keeps the list recoverable
+When a frame raises an error, the system MUST close the open ImGui frame, show one readable message, and draw again on the next frame. After three consecutive failed frames the system MUST stop the loop and report that the list stopped.
+
+#### Scenario: One transient error
+- **WHEN** one frame raises an error
+- **THEN** the error is shown once and the following frame draws the list again
+
+#### Scenario: Repeated errors
+- **WHEN** three frames in a row raise an error
+- **THEN** the loop stops and a message says that the cue list stopped
+
+### Requirement: Undo records only real changes
+An undo step MUST exist only when a user change wrote something. Entering a cell and leaving it with unchanged text MUST NOT add a step. A fade-handle drag MUST become one undo step. An edit that raises an error MUST close its undo block and MUST NOT leave a half-applied change. An action that finds nothing to change MUST NOT add a step.
+
+#### Scenario: A cell is opened and left
+- **WHEN** the user clicks into a cue cell and clicks out without changing the text
+- **THEN** no undo step is added and the marker and item are not rewritten
+
+#### Scenario: A fade handle is dragged
+- **WHEN** the user drags a cue item's fade handle in the arrange
+- **THEN** the whole drag is one undo step whose name is English
+
+#### Scenario: An edit fails
+- **WHEN** an edit raises an error after it began
+- **THEN** the undo block is closed and the project shows no half-applied edit
+
+#### Scenario: An action has nothing to do
+- **WHEN** the new-cue, color, mode, or arrange action finds no selected track or no change
+- **THEN** no undo step is added
+
+### Requirement: A typed edit is never discarded
+A text the user typed into a cue cell MUST be written, or the field MUST stay open. Leaving the field, opening another field, switching layout, tab, search, filter, or live mode, and closing the window MUST NOT drop a changed value.
+
+#### Scenario: Click from one field into another
+- **WHEN** the user types a cue name, then clicks another field of the same row
+- **THEN** the cue name is written and the other field opens for editing
+
+#### Scenario: View change while a field is open
+- **WHEN** the user switches layout, tab, search, filter, or live mode while a field holds changed text
+- **THEN** the changed value is written before the new view draws
+
+#### Scenario: Close the window while a field is open
+- **WHEN** the user closes the cue window while a field holds changed text
+- **THEN** the changed value is written before the window closes
+
+#### Scenario: An unchanged field
+- **WHEN** the user opens a field and leaves it without changing the text
+- **THEN** no write and no undo step happen
+
+### Requirement: An unparseable time stays editable
+When a Time or Delta cell holds text the parser cannot read, the field MUST stay open with that text and MUST show an English message that names the accepted form. The cue MUST NOT move and the text MUST NOT be replaced by the stored value.
+
+#### Scenario: An invalid time
+- **WHEN** the user types `99:99` into a Time cell and leaves the field
+- **THEN** the cue does not move, the cell still shows `99:99`, and an English message names the accepted form
+
+#### Scenario: A valid time after a rejection
+- **WHEN** the user replaces `99:99` with a valid time and leaves the field
+- **THEN** the cue moves and the message clears
+
+### Requirement: The window edits one project
+The cue window MUST edit only the REAPER project it shows, which is the project at index 0. When another project tab becomes active, the window MUST NOT change that project and MUST state which project it edits. Returning to the bound project MUST restore editing.
+
+#### Scenario: Another project tab becomes active
+- **WHEN** the user activates a different project tab while the cue window is open
+- **THEN** the window shows that it edits the first project and refuses edits
+
+#### Scenario: The bound project returns
+- **WHEN** the user activates the project the window was opened in
+- **THEN** the cue list edits that project again
+
+### Requirement: A cue whose marker is gone stays visible as unlinked
+When a cue item stores a marker id that no project marker has, the row MUST stay visible and MUST be marked unlinked. Editing its fields, time, or color MUST be refused with an English message.
+
+#### Scenario: The marker was deleted in REAPER
+- **WHEN** a cue item stores marker id 19 and no project marker has id 19
+- **THEN** the row says it is unlinked and no marker is created
+
+#### Scenario: An edit on an unlinked row
+- **WHEN** the user edits the cue name of an unlinked row
+- **THEN** nothing is written and the row reports that the marker is missing
+
+### Requirement: Re-create marker restores the link
+The row menu MUST offer Re-create marker for an unlinked row. Re-create MUST create a project marker at the item time with the canonical name from the stored fields, link the new marker id to the item, and use one undo step.
+
+#### Scenario: Re-create the marker
+- **WHEN** the user chooses Re-create marker on an unlinked row
+- **THEN** a marker exists at the item time with the canonical name from the stored fields and the item links it
+
+#### Scenario: Undo the re-creation
+- **WHEN** the user undoes a Re-create marker step
+- **THEN** the item is unlinked again and the created marker is gone
+
+### Requirement: An item without a marker id is not a cue
+An item that carries cue fields but no marker id MUST NOT be drawn as a cue and MUST NOT take part in the timeline plan.
+
+#### Scenario: The marker line is missing
+- **WHEN** an item carries cue fields but no marker id
+- **THEN** the cue list does not draw it and the timeline plan does not use it
+
+### Requirement: One marker belongs to one cue
+The first cue item that carries a marker id MUST own that marker. A later item with the same id MUST NOT become a second row. The window MUST report how many such duplicate items it ignored. Deleting the owner MUST keep the marker while another item still references its id; that item MUST own the marker on the next scan.
+
+#### Scenario: A copied cue item
+- **WHEN** two items carry marker id 19
+- **THEN** one row shows cue 19 and the window reports one ignored duplicate
+
+#### Scenario: The owner is deleted
+- **WHEN** the owner of a shared marker id is deleted and the other item still carries that id
+- **THEN** the marker stays and the other item owns it on the next scan
+
+### Requirement: A failed marker write is reported
+When adding or updating a project marker fails, the system MUST NOT cache a marker that does not exist. The row MUST be marked unlinked and the user MUST see that the write failed. A new cue MUST NOT look linked when its marker could not be created.
+
+#### Scenario: The marker cannot be added
+- **WHEN** the marker add returns a failure while creating a cue
+- **THEN** the item is reported as unlinked and no marker id is stored
+
+### Requirement: A legacy field move is one undo step
+When an item still carries cue fields in its notes, the system MUST move those fields to the item extended state at most once. The move MUST be one undo step with an English name, MUST keep note text that is not a cue field, and MUST NOT change the marker name or the item time.
+
+#### Scenario: The first read of a legacy item
+- **WHEN** a cue item carries its fields in notes and the cue list reads it
+- **THEN** the extended state carries the fields, the other note text stays, and one undo step named in English covers the move
+
+#### Scenario: The second read
+- **WHEN** the same item is read again
+- **THEN** no second undo step is added and the stored fields are unchanged
