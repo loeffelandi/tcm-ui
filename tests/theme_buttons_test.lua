@@ -17,17 +17,24 @@ local function count(text, needle)
 	end
 end
 
+local set_color = "set tcp.custom.tcm_color [-50 4 22 22 1 0 1 0]"
+local set_mode = "set tcp.custom.tcm_mode [-26 4 22 22 1 0 1 0]"
+
 local theme = "set tcp.mute [0 0 20 20]\nclear tcp.*\nset tcp.solo [1]\n"
-local patched = buttons.patch_text(theme, 11, 22)
+local patched, reason = buttons.patch_text(theme, 11, 22)
 if not patched then
 	fail("a writable theme did not gain buttons")
 	patched = ""
 end
+eq(reason, "active", "a patched theme reports active")
 if not patched:find("set tcp.mute [0 0 20 20]", 1, true) or not patched:find("set tcp.solo [1]", 1, true) then
 	fail("the theme's other controls did not stay")
 end
 if not patched:find('custom tcp.custom.tcm_color "Color" 11 ', 1, true) or not patched:find('custom tcp.custom.tcm_mode "Mode" 22 ', 1, true) then
 	fail("the track panel block is missing a button")
+end
+if not patched:find(set_color, 1, true) or not patched:find(set_mode, 1, true) then
+	fail("the buttons are not placed at the top right")
 end
 local clear_at = patched:find("clear tcp.*", 1, true)
 local block_at = patched:find("; TCM-UI buttons", 1, true)
@@ -43,14 +50,34 @@ if not both:find("set tcp.mute [0]", 1, true) or not both:find("set tcp.solo [1]
 	fail("a layout lost its own controls")
 end
 
+local mixed = "set tcp.mute [0]\nLayout ''\nset tcp.plain [1]\nLayout 'Sep' 'separator'\nclear tcp.*\nset tcp.sep [2]\nEndLayout\n"
+local mixed_patched = buttons.patch_text(mixed, 7, 8)
+eq(count(mixed_patched, "; TCM-UI buttons"), 3, "each section gets the buttons")
+local first_layout_at = mixed_patched:find("Layout ''", 1, true)
+local default_block_at = mixed_patched:find("; TCM-UI buttons", 1, true)
+if not default_block_at or not first_layout_at or not (default_block_at < first_layout_at) then
+	fail("the default section did not receive the buttons")
+end
+local empty_layout_block_at = mixed_patched:find("; TCM-UI buttons", default_block_at + 1, true)
+local plain_line_at = mixed_patched:find("set tcp.plain", 1, true)
+if not empty_layout_block_at or not plain_line_at or not (first_layout_at < empty_layout_block_at and empty_layout_block_at < plain_line_at) then
+	fail("the empty layout did not receive the buttons")
+end
+eq(buttons.remove_text(mixed_patched), mixed, "removal leaves a theme with layouts")
+
 local plain = "set tcp.mute [0]\nLayout \"A\"\nset tcp.only_a [1]\nEndLayout\n"
 local added = buttons.patch_text(plain, 5, 6)
-eq(count(added, "; TCM-UI buttons"), 1, "a theme without clear tcp.* gets one block")
+eq(count(added, "; TCM-UI buttons"), 2, "a theme without clear tcp.* gets one block per section")
 local mute_at = added:find("set tcp.mute", 1, true)
 local added_at = added:find("; TCM-UI buttons", 1, true)
 local layout_at = added:find('Layout "A"', 1, true)
 if not mute_at or not added_at or not layout_at or not (mute_at < added_at and added_at < layout_at) then
 	fail("the default section did not receive the buttons")
+end
+local second_block_at = added:find("; TCM-UI buttons", added_at + 1, true)
+local only_a_at = added:find("set tcp.only_a", 1, true)
+if not second_block_at or not only_a_at or not (layout_at < second_block_at and second_block_at < only_a_at) then
+	fail("the layout section did not receive its buttons")
 end
 if not added:find("set tcp.only_a [1]", 1, true) then
 	fail("the layout's own control was replaced")
@@ -70,7 +97,14 @@ end
 
 eq(buttons.remove_text(patched), theme, "removal leaves the theme")
 eq(buttons.remove_text(both), layout, "removal leaves both layouts")
-eq(buttons.patch_text(theme, nil, 22), nil, "a missing action writes nothing")
+local missing_id, missing_reason = buttons.patch_text(theme, nil, 22)
+eq(missing_id, nil, "a missing action writes nothing")
+eq(missing_reason, "no-command-id", "the reason names the missing action")
+
+eq(buttons.state_text("active"), "active", "the active state has a label")
+eq(buttons.state_text("readonly"), "read-only theme", "the read-only state has a label")
+eq(buttons.state_text("no-command-id"), "cue actions not registered, run the installer", "the action state has a label")
+eq(buttons.state_text(nil), "unknown", "an unknown state has a label")
 
 eq(buttons.bundle_theme("/Applications/REAPER.app/Contents/InstallFiles/ColorThemes/Default_7.0.ReaperThemeZip"), true, "the factory theme is inside the bundle")
 eq(buttons.bundle_theme("/Users/me/Library/Application Support/REAPER/ColorThemes/Mine.ReaperTheme"), false, "a user theme is writable")
@@ -92,7 +126,7 @@ else
 	local marker = io.open(factory_theme, "w")
 	marker:write("theme\n")
 	marker:close()
-	eq(buttons.apply_theme(factory_theme, 1, 2, nil, nil), false, "a bundle theme is refused")
+	eq(buttons.apply_theme(factory_theme, 1, 2, nil, nil), "bundle", "a bundle theme is refused")
 	local kept = io.open(factory_rt, "r"):read("*a")
 	eq(kept, "set tcp.mute [1]\n", "the factory file is unchanged")
 
@@ -116,7 +150,7 @@ else
 	local mine_marker = io.open(mine_theme, "w")
 	mine_marker:write("theme\n")
 	mine_marker:close()
-	eq(buttons.apply_theme(mine_theme, 11, 22, color_image, mode_image), true, "a writable theme is patched")
+	eq(buttons.apply_theme(mine_theme, 11, 22, color_image, mode_image), "active", "a writable theme is patched")
 	local written = io.open(mine_rt, "r"):read("*a")
 	if not written:find('custom tcp.custom.tcm_color "Color" 11 ', 1, true) or not written:find("set tcp.mute [0 0 20 20]", 1, true) then
 		fail("the written theme lost a control or a button")
@@ -128,7 +162,7 @@ else
 	if copied then
 		copied:close()
 	end
-	eq(buttons.apply_theme(mine_theme, 30, 40, color_image, mode_image), true, "a second patch runs")
+	eq(buttons.apply_theme(mine_theme, 30, 40, color_image, mode_image), "active", "a second patch runs")
 	local again = io.open(mine_rt, "r"):read("*a")
 	eq(count(again, "; TCM-UI buttons"), 1, "the file keeps one block")
 	eq(buttons.remove_theme(mine_theme), true, "the buttons can be removed")
@@ -156,7 +190,7 @@ else
 	if not os.execute("cd " .. quote(root .. "/Packed") .. " && zip -q -r " .. quote(packed_zip) .. " Packed") then
 		fail("zip is required to patch a theme archive")
 	else
-		eq(buttons.apply_theme(packed_zip, 11, 22, color_image, mode_image), true, "a writable theme archive is patched")
+		eq(buttons.apply_theme(packed_zip, 11, 22, color_image, mode_image), "active", "a writable theme archive is patched")
 		local listing = io.popen("unzip -Z1 " .. quote(packed_zip))
 		local names = listing:read("*a")
 		listing:close()
@@ -183,10 +217,6 @@ else
 end
 os.execute("rm -rf " .. quote(root))
 
-local arrange = assert(io.open("scripts/tcm-arrange.lua", "r")):read("*a")
-if not arrange:find("host.follow_theme_buttons()", 1, true) then
-	fail("the arrange helper does not patch the theme")
-end
 local install = assert(io.open("scripts/install.sh", "r")):read("*a")
 if install:find("follow_theme_buttons", 1, true) or install:find("GetLastColorThemeFile", 1, true) or install:find("rtconfig", 1, true) then
 	fail("install patches the theme")

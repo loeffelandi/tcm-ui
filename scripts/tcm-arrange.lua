@@ -62,7 +62,6 @@ hide_marker_lane()
 offset_overlapping_items()
 
 local function frame()
-	host.follow_theme_buttons()
 	host.follow_marker_positions()
 	host.follow_cue_items()
 	host.show_cue_hover()

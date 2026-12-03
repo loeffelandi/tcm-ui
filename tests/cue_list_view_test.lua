@@ -356,8 +356,8 @@ while draw_body do
 	splits = splits + 1
 	from = found + 1
 end
-if splits ~= 3 then
-	fail("the toolbar draw does not split three times")
+if splits ~= 4 then
+	fail("the toolbar draw does not split four times")
 end
 calls(cues_script, "ui.view.apply_click", "row selection is not wired")
 calls(cues_script, "host.selected_cue_markers()", "the window does not read the arrange selection")

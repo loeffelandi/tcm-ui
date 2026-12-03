@@ -57,6 +57,8 @@ local function new()
 	}
 	local patched_theme = nil
 	local theme_id_wait = 0
+	local theme_tries = 0
+	local theme_button_state = nil
 
 	local function project_state()
 		if reaper.GetProjectStateChangeCount then
@@ -437,6 +439,44 @@ local function new()
 		return next_mode
 	end
 
+	function host.executor_names()
+		local names = {}
+		for _, folder in ipairs(capture().folders) do
+			names[#names + 1] = folder.name
+		end
+		return names
+	end
+
+	function host.executor_color(folder_name)
+		local track = tracks.folder_track(capture().folders, folder_name)
+		if not track then
+			return 0
+		end
+		return reaper.GetMediaTrackInfo_Value(track, "I_CUSTOMCOLOR")
+	end
+
+	function host.executor_mode(folder_name)
+		local track = tracks.folder_track(capture().folders, folder_name)
+		if not track then
+			return "status"
+		end
+		return tracks.read_mode(reaper, track)
+	end
+
+	function host.set_executor_mode_at(folder_name, value)
+		if refuse_write() then
+			return
+		end
+		local track = tracks.folder_track(capture().folders, folder_name)
+		if not track then
+			return nil
+		end
+		tracks.write_mode(reaper, track, value)
+		tracks.show_icon(reaper, track, value)
+		invalidate()
+		return value
+	end
+
 	function host.track_context()
 		return tracks.context(reaper, capture().folders, track_name)
 	end
@@ -467,17 +507,32 @@ local function new()
 		return nil
 	end
 
+	function host.theme_buttons_state()
+		return theme_button_state
+	end
+
+	function host.theme_buttons_label()
+		return buttons.state_text(theme_button_state)
+	end
+
 	function host.apply_theme_buttons()
 		if not reaper.GetLastColorThemeFile then
-			return false
+			theme_button_state = "readonly"
+			return theme_button_state
 		end
 		local path = reaper.GetLastColorThemeFile()
-		if not path or path == "" or buttons.bundle_theme(path) then
-			return false
+		if not path or path == "" then
+			theme_button_state = "readonly"
+			return theme_button_state
+		end
+		if buttons.bundle_theme(path) then
+			theme_button_state = "bundle"
+			return theme_button_state
 		end
 		local color_id = script_command("tcm-track-color.lua")
 		local mode_id = script_command("tcm-executor-mode.lua")
 		if not color_id or not mode_id then
+			theme_button_state = "no-command-id"
 			return nil
 		end
 		local root = tracks.source_root()
@@ -488,9 +543,10 @@ local function new()
 			root .. "/icons/tcm_color.png",
 			root .. "/icons/tcm_mode.png"
 		)
-		if applied and reaper.ThemeLayout_RefreshAll then
+		if applied == "active" and reaper.ThemeLayout_RefreshAll then
 			reaper.ThemeLayout_RefreshAll()
 		end
+		theme_button_state = applied
 		return applied
 	end
 
@@ -508,9 +564,15 @@ local function new()
 		end
 		local applied = host.apply_theme_buttons()
 		if applied == nil then
+			theme_tries = theme_tries + 1
+			if theme_tries >= 20 then
+				patched_theme = path
+				return nil
+			end
 			theme_id_wait = 30
 			return nil
 		end
+		theme_tries = 0
 		patched_theme = path
 		return applied
 	end
@@ -525,6 +587,7 @@ local function new()
 		end
 		local removed = buttons.remove_theme(path)
 		patched_theme = nil
+		theme_tries = 0
 		if removed and reaper.ThemeLayout_RefreshAll then
 			reaper.ThemeLayout_RefreshAll()
 		end

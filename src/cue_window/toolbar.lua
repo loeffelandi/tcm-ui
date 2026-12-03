@@ -4,6 +4,7 @@
 local editing = require("cue_window.editing")
 local menus = require("cue_window.menus")
 local window_state = require("cue_window.state")
+local undo = require("undo")
 
 local function layout_button(ui, id, label, kind)
 	if ui.theme.icon_button(ui, label, kind, ui.state.layout == id, true, true) then
@@ -180,6 +181,66 @@ local function help_button(ui)
 	end
 end
 
+local function exec_config_modal(ui)
+	if not ui.reaper.ImGui_BeginPopupModal or not ui.host.executor_names then
+		return
+	end
+	if ui.reaper.ImGui_SetNextWindowSize and ui.reaper.ImGui_Cond_Once then
+		ui.reaper.ImGui_SetNextWindowSize(ui.ctx, 440, 0, ui.reaper.ImGui_Cond_Once())
+	end
+	if not ui.reaper.ImGui_BeginPopupModal(ui.ctx, "ExecConfig", nil, 0) then
+		return
+	end
+	local names = ui.host.executor_names()
+	if #names == 0 then
+		ui.reaper.ImGui_Text(ui.ctx, "No executor in this project")
+	elseif ui.reaper.ImGui_BeginTable then
+		local sizing = ui.reaper.ImGui_TableFlags_SizingStretchProp and ui.reaper.ImGui_TableFlags_SizingStretchProp() or 0
+		local flags = ui.reaper.ImGui_ColorEditFlags_NoInputs and ui.reaper.ImGui_ColorEditFlags_NoInputs() or 0
+		local any_changed = false
+		if ui.reaper.ImGui_BeginTable(ui.ctx, "exec-config-rows", 3, sizing) then
+			ui.reaper.ImGui_TableSetupColumn(ui.ctx, "Executor", 0)
+			ui.reaper.ImGui_TableSetupColumn(ui.ctx, "Mode", 0)
+			ui.reaper.ImGui_TableSetupColumn(ui.ctx, "Color", 0)
+			ui.reaper.ImGui_TableHeadersRow(ui.ctx)
+			for _, name in ipairs(names) do
+				local mode = ui.host.executor_mode(name)
+				ui.reaper.ImGui_TableNextRow(ui.ctx)
+				ui.reaper.ImGui_TableNextColumn(ui.ctx)
+				ui.reaper.ImGui_Text(ui.ctx, name)
+				ui.reaper.ImGui_TableNextColumn(ui.ctx)
+				if ui.reaper.ImGui_RadioButton(ui.ctx, "status##" .. name, mode == "status") then
+					undo.run(ui.reaper, "TCM Mode", function()
+						return ui.host.set_executor_mode_at(name, "status")
+					end)
+				end
+				ui.reaper.ImGui_SameLine(ui.ctx)
+				if ui.reaper.ImGui_RadioButton(ui.ctx, "bump##" .. name, mode == "bump") then
+					undo.run(ui.reaper, "TCM Mode", function()
+						return ui.host.set_executor_mode_at(name, "bump")
+					end)
+				end
+				ui.reaper.ImGui_TableNextColumn(ui.ctx)
+				local native = ui.host.executor_color(name)
+				local changed, picked = ui.reaper.ImGui_ColorEdit3(ui.ctx, "##color" .. name, ui.edit_color(native ~= 0 and native or 0), flags)
+				if changed then
+					any_changed = true
+					menus.begin_color_undo(ui, "exec-config")
+					ui.host.set_executor_color(name, ui.native_from_imgui(picked))
+				end
+			end
+			ui.reaper.ImGui_EndTable(ui.ctx)
+		end
+		if not any_changed and ui.color_undo == "exec-config" then
+			menus.end_color_undo(ui)
+		end
+	end
+	if ui.reaper.ImGui_Button(ui.ctx, "Close") then
+		ui.reaper.ImGui_CloseCurrentPopup(ui.ctx)
+	end
+	ui.reaper.ImGui_EndPopup(ui.ctx)
+end
+
 local function settings_menu(ui)
 	if ui.theme.icon_button(ui, "Settings", "gear", false, false, true) then
 		ui.reaper.ImGui_OpenPopup(ui.ctx, "settings")
@@ -258,6 +319,10 @@ local function draw(ui)
 			transport_nudge(ui, step[2], step[3])
 		end
 	end
+	toolbar_split(ui)
+	if ui.reaper.ImGui_Button(ui.ctx, "ExecConfig") then
+		ui.reaper.ImGui_OpenPopup(ui.ctx, "ExecConfig")
+	end
 	right_tools(ui)
 	local state = ui.state
 	local view_key = table.concat({
@@ -272,6 +337,7 @@ local function draw(ui)
 		editing.flush_bound(ui)
 	end
 	ui.last_view_key = view_key
+	exec_config_modal(ui)
 end
 
 

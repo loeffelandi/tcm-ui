@@ -17,8 +17,10 @@ local function button_lines(color_id, mode_id)
 		START,
 		'custom tcp.custom.tcm_color "Color" ' .. color_id .. ' "TCM color" "tcm_color"',
 		'custom tcp.custom.tcm_mode "Mode" ' .. mode_id .. ' "TCM mode" "tcm_mode"',
-		"set tcp.custom.tcm_color [-46 4 20 20 1 0 1 0]",
-		"set tcp.custom.tcm_mode [-24 4 20 20 1 0 1 0]",
+		'custom tcp.custom.tcm_probe "Play" 40044 "TCM probe" "tcm_color"',
+		"set tcp.custom.tcm_color [-50 4 22 22 1 0 1 0]",
+		"set tcp.custom.tcm_mode [-26 4 22 22 1 0 1 0]",
+		"set tcp.custom.tcm_probe [-74 4 22 22 1 0 1 0]",
 		STOP,
 	}
 end
@@ -78,53 +80,71 @@ local function strip_block(lines)
 end
 
 local function insert_block(lines, block)
-	local found = false
-	local placed = {}
+	local sections = {}
+	local current = {}
 	for _, line in ipairs(lines) do
-		placed[#placed + 1] = line
-		if is_clear_tcp(line) then
-			found = true
-			for _, block_line in ipairs(block) do
-				placed[#placed + 1] = block_line
+		if is_layout(line) then
+			sections[#sections + 1] = current
+			current = { line }
+		else
+			current[#current + 1] = line
+		end
+	end
+	sections[#sections + 1] = current
+
+	local placed = {}
+	for _, section in ipairs(sections) do
+		local clear_index = nil
+		for index, line in ipairs(section) do
+			if is_clear_tcp(line) then
+				clear_index = index
+				break
+			end
+		end
+		local insert_at
+		if clear_index then
+			insert_at = clear_index + 1
+		elseif is_layout(section[1]) then
+			insert_at = 2
+		else
+			insert_at = #section + 1
+		end
+		if insert_at then
+			for index, line in ipairs(section) do
+				if index == insert_at then
+					for _, block_line in ipairs(block) do
+						placed[#placed + 1] = block_line
+					end
+				end
+				placed[#placed + 1] = line
+			end
+			if insert_at > #section then
+				for _, block_line in ipairs(block) do
+					placed[#placed + 1] = block_line
+				end
+			end
+		else
+			for _, line in ipairs(section) do
+				placed[#placed + 1] = line
 			end
 		end
 	end
-	if found then
-		return placed
-	end
-	local at = #lines + 1
-	for index, line in ipairs(lines) do
-		if is_layout(line) then
-			at = index
-			break
-		end
-	end
-	local merged = {}
-	for index = 1, at - 1 do
-		merged[#merged + 1] = lines[index]
-	end
-	for _, block_line in ipairs(block) do
-		merged[#merged + 1] = block_line
-	end
-	for index = at, #lines do
-		merged[#merged + 1] = lines[index]
-	end
-	return merged
+	return placed
 end
 
 local function patch_text(text, color_id, mode_id)
+	local lines, ended = split_lines(text)
+	lines = strip_block(lines)
 	local color = command_id(color_id)
 	local mode = command_id(mode_id)
 	if not color or not mode then
-		return nil
+		return nil, "no-command-id"
 	end
-	local lines, ended = split_lines(text)
-	lines = strip_block(lines)
 	lines = insert_block(lines, button_lines(color, mode))
 	if not ended and tostring(text or "") == "" then
 		ended = true
 	end
-	return join_lines(lines, ended)
+	return join_lines(lines, ended), "active"
 end
 
 local function remove_text(text)
@@ -224,19 +244,19 @@ end
 
 local function apply_directory(rtconfig, theme_path, color_id, mode_id, color_image, mode_image)
 	if not writable(rtconfig) then
-		return false
+		return "readonly"
 	end
 	local original = read_file(rtconfig)
 	if original == nil then
-		return false
+		return "readonly"
 	end
-	local patched = patch_text(original, color_id, mode_id)
-	if patched == nil then
-		return false
+	local patched, reason = patch_text(original, color_id, mode_id)
+	if not patched then
+		return reason
 	end
 	backup_once(theme_path, original)
 	if patched ~= original and not write_file(rtconfig, patched) then
-		return false
+		return "readonly"
 	end
 	local folder = parent_dir(rtconfig)
 	if color_image then
@@ -245,7 +265,7 @@ local function apply_directory(rtconfig, theme_path, color_id, mode_id, color_im
 	if mode_image then
 		copy_file(mode_image, folder .. "/tcm_mode.png")
 	end
-	return true
+	return "active"
 end
 
 local function remove_directory(rtconfig, theme_path)
@@ -331,27 +351,27 @@ end
 
 local function apply_zip(zip_path, color_id, mode_id, color_image, mode_image)
 	if not writable(zip_path) then
-		return false
+		return "readonly"
 	end
 	local name = zip_rtconfig_name(zip_path)
 	if not name then
-		return false
+		return "no-tool"
 	end
 	local original = read_zip_text(zip_path, name)
 	if original == nil then
-		return false
+		return "no-tool"
 	end
-	local patched = patch_text(original, color_id, mode_id)
-	if patched == nil then
-		return false
+	local patched, reason = patch_text(original, color_id, mode_id)
+	if not patched then
+		return reason
 	end
 	backup_once(zip_path, original)
 	if patched ~= original and not update_zip(zip_path, name, patched) then
-		return false
+		return "no-tool"
 	end
 	add_zip_image(zip_path, name, color_image, "tcm_color.png")
 	add_zip_image(zip_path, name, mode_image, "tcm_mode.png")
-	return true
+	return "active"
 end
 
 local function remove_zip(zip_path)
@@ -383,14 +403,14 @@ end
 
 local function apply_theme(theme_path, color_id, mode_id, color_image, mode_image)
 	if bundle_theme(theme_path) then
-		return false
+		return "bundle"
 	end
 	if tostring(theme_path):match("%.ReaperThemeZip$") then
 		return apply_zip(theme_path, color_id, mode_id, color_image, mode_image)
 	end
 	local rtconfig = directory_rtconfig(theme_path)
 	if not rtconfig or bundle_theme(rtconfig) then
-		return false
+		return "readonly"
 	end
 	return apply_directory(rtconfig, theme_path, color_id, mode_id, color_image, mode_image)
 end
@@ -409,9 +429,25 @@ local function remove_theme(theme_path)
 	return remove_directory(rtconfig, theme_path)
 end
 
+local STATE_TEXT = {
+	active = "active",
+	readonly = "read-only theme",
+	bundle = "theme inside the REAPER app",
+	["no-tool"] = "archive tool missing",
+	["no-command-id"] = "cue actions not registered, run the installer",
+}
+
+local function state_text(state)
+	if state == nil then
+		return "unknown"
+	end
+	return STATE_TEXT[state] or tostring(state)
+end
+
 return {
 	patch_text = patch_text,
 	remove_text = remove_text,
+	state_text = state_text,
 	bundle_theme = bundle_theme,
 	apply_theme = apply_theme,
 	remove_theme = remove_theme,
