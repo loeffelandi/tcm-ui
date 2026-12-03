@@ -22,6 +22,21 @@ local function draw(ui, row, scope)
 		local id_text = row.id_text
 		if id_text == nil or id_text == "" then
 			id_text = tostring(marker_id)
+			row.id_text = id_text
+		end
+		local tokens = row.tokens
+		if not tokens or tokens.prefix ~= id_text then
+			tokens = {
+				prefix = id_text,
+				time = id_text .. "time",
+				delta = id_text .. "delta",
+				cue_number = id_text .. "cue_number",
+				cue_name = id_text .. "cue_name",
+				command = id_text .. "command",
+				fade = id_text .. "fade",
+				delay = id_text .. "delay",
+			}
+			row.tokens = tokens
 		end
 		editing.install(ui, row, scope, marker_id, id_text)
 		if ui.reaper.ImGui_PushID then
@@ -48,8 +63,9 @@ local function draw(ui, row, scope)
 			ui.reaper.ImGui_PushStyleColor(ui.ctx, ui.reaper.ImGui_Col_Text(), ui.roles.on_play)
 		end
 		next_cell(ui, row, "Time", played)
-		local time_token = id_text .. "time"
-		local time_label = ui.view.time_text(row, scope.rate)
+		local time_token = tokens.time
+		local state_count = ui.host.project_state and ui.host.project_state() or 0
+		local time_label = ui.view.display_time(row, scope.rate, state_count)
 		local remaining = ui.view.fade_remaining(row, scope.position, ui.state.live)
 		if ui.edit_field[time_token] then
 			if ui.edit_field[time_token] == "focus" and ui.reaper.ImGui_SetKeyboardFocusHere then
@@ -108,8 +124,8 @@ local function draw(ui, row, scope)
 			editing.watch(ui, marker_id, time_token)
 		end
 		next_cell(ui, row, "Delta", played)
-		local delta_token = id_text .. "delta"
-		local delta_value = ui.view.delta_text(scope.all_rows, marker_id, scope.position, ui.state.live, ui.state.delta_mode, scope.rate)
+		local delta_token = tokens.delta
+		local delta_value = ui.view.display_delta(scope.all_rows, marker_id, scope.position, ui.state.live, ui.state.delta_mode, scope.rate, state_count)
 		local countdown = ui.view.countdown_fill(scope.all_rows, marker_id, scope.position, ui.state.live)
 		if ui.edit_field[delta_token] then
 			if ui.edit_field[delta_token] == "focus" and ui.reaper.ImGui_SetKeyboardFocusHere then
@@ -169,12 +185,12 @@ local function draw(ui, row, scope)
 			executor.executor_cell(ui, row, scope.track_only)
 		end
 		next_cell(ui, row, "Cue")
-		local cue_token = id_text .. "cue_number"
+		local cue_token = tokens.cue_number
 		local cue_kind = "cue"
-		if #window_state.target_ids(ui.state, scope.all_rows, marker_id) > 1 then
+		if #editing.ids_for(ui, scope, marker_id) > 1 then
 			cue_kind = "syntax"
 		end
-		local cue_changed, cue_text = editing.field_cell(ui, marker_id, "cue_number", row.cue_number or "", row.hit, cue_kind)
+		local cue_changed, cue_text = editing.field_cell(ui, marker_id, "cue_number", row.cue_number or "", row.hit, cue_kind, cue_token)
 		if not ui.edit_field[cue_token] and ui.reaper.ImGui_GetItemRectMin then
 			local others = ui.view.duplicate_times(scope.all_rows, marker_id)
 			local missing = ui.view.missing_number(row)
@@ -216,8 +232,8 @@ local function draw(ui, row, scope)
 			ui.reaper.ImGui_Text(ui.ctx, "unlinked")
 			ui.reaper.ImGui_SameLine(ui.ctx)
 		end
-		local name_token = id_text .. "cue_name"
-		local name_changed, name_text = editing.field_cell(ui, marker_id, "cue_name", row.cue_name or "", row.hit)
+		local name_token = tokens.cue_name
+		local name_changed, name_text = editing.field_cell(ui, marker_id, "cue_name", row.cue_name or "", row.hit, nil, name_token)
 		if name_changed and ui.state.edits_allowed then
 			ui.edits.changed(name_token, name_text)
 			local _, applied, message = ui.edits.take(name_token)
@@ -228,7 +244,7 @@ local function draw(ui, row, scope)
 			end
 		end
 		next_cell(ui, row, "Command")
-		local command_token = id_text .. "command"
+		local command_token = tokens.command
 		local preview = row.command ~= "" and row.command or "—"
 		editing.show_text(ui, marker_id, preview, command_token)
 		editing.watch(ui, marker_id, command_token)
@@ -247,15 +263,17 @@ local function draw(ui, row, scope)
 			ui.state.command_open = nil
 		end
 		next_cell(ui, row, "Fade")
-		local fade_token = id_text .. "fade"
-		local fade_changed, fade_text = editing.field_cell(ui, marker_id, "fade", row.fade or "", nil, "duration")
+		local fade_token = tokens.fade
+		local fade_label = ui.view.display_plain(row, "fade", state_count, scope.rate)
+		local fade_changed, fade_text = editing.field_cell(ui, marker_id, "fade", fade_label, nil, "duration", fade_token)
 		if fade_changed and ui.state.edits_allowed then
 			ui.edits.changed(fade_token, fade_text)
 			ui.edits.take(fade_token)
 		end
 		next_cell(ui, row, "Delay")
-		local delay_token = id_text .. "delay"
-		local delay_changed, delay_text = editing.field_cell(ui, marker_id, "delay", row.delay or "", nil, "duration")
+		local delay_token = tokens.delay
+		local delay_label = ui.view.display_plain(row, "delay", state_count, scope.rate)
+		local delay_changed, delay_text = editing.field_cell(ui, marker_id, "delay", delay_label, nil, "duration", delay_token)
 		if delay_changed and ui.state.edits_allowed then
 			ui.edits.changed(delay_token, delay_text)
 			ui.edits.take(delay_token)

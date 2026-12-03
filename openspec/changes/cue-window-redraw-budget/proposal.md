@@ -7,10 +7,9 @@ The cue window draws inside REAPER's main loop, so every millisecond it spends i
 ## What Changes
 
 - The responsiveness requirement gains a budget: a drawn frame costs at most 10 ms p95 and 5 ms p50 with 1000 cues and 40 executors, in every layout, measured over 300 frames.
-- Per-frame cost follows the visible rows and the visible executor columns. Doubling the cue count from 1000 to 2000, or quadrupling the executor count from 40 to 160, raises p50 by no more than 20 %. The side-by-side layout therefore draws only the columns that fit its content width and scrolls sideways to the rest.
+- Per-frame cost follows the visible rows. Doubling the cue count from 1000 to 2000 raises p50 by no more than 20 %. Side by side keeps every executor column on screen, each taking an equal share of the width.
 - An untouched window stops redrawing: at most two redraws per second while playback is stopped and neither pointer, keyboard, nor project state changed. While playback runs, the countdown is refreshed ten to twelve times per second.
 - The frame no longer copies, sorts, and indexes all cues: the index is built from the already sorted snapshot. Clash detection runs when the project changed, not on every frame. Visible rows stop allocating closures and tables that no frame reads, and clipper inclusion becomes a lookup instead of a row scan.
-- The side-by-side layout draws only the columns that fit its content width and scrolls sideways to the rest.
 - A profile task records p50 and p95 per layout in this change, so the numbers above are checkable and repeatable.
 - Out of scope: the arrange helper's follow loop, `tcm-arrange.lua`, any change to cue data or to the marker syntax, new widgets, and moving the window to a native implementation.
 
@@ -22,7 +21,7 @@ None.
 
 ### Modified Capabilities
 
-- `cue-editor`: the requirement "The cue list stays responsive with large shows" gains a numeric frame budget and a measurement. New requirements state that cost follows the visible rows and columns, and how often an idle or playing window redraws.
+- `cue-editor`: the requirement "The cue list stays responsive with large shows" gains a numeric frame budget and a measurement. New requirements state that cost follows the visible rows, and how often an idle or playing window redraws.
 
 ## Impact
 

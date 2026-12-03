@@ -163,36 +163,98 @@ local function row_menu_body(ui, all_rows)
 	if ui.reaper.ImGui_Separator then
 		ui.reaper.ImGui_Separator(ui.ctx)
 	end
-	local current = 0
-	for _, row in ipairs(all_rows or {}) do
-		if row.marker_id == ui.state.menu_id then
-			current = row.cue_color or 0
+	if ui.reaper.ImGui_MenuItem(ui.ctx, "Color", "", false) then
+		local old = 0
+		for _, row in ipairs(all_rows or {}) do
+			if row.marker_id == ui.state.menu_id then
+				old = row.cue_color or 0
+			end
 		end
+		ui.state.color_ids = ids
+		ui.state.color_old = old
+		ui.state.color_pending = true
+		ui.color_new = nil
+		ui.color_wheel = nil
+	end
+end
+
+local function color_swatch(ui, native)
+	local size = 18
+	if ui.reaper.ImGui_GetFrameHeight then
+		size = ui.reaper.ImGui_GetFrameHeight(ui.ctx)
+	end
+	ui.reaper.ImGui_Dummy(ui.ctx, size, size)
+	if not ui.reaper.ImGui_GetItemRectMin or not ui.reaper.ImGui_GetWindowDrawList then
+		return
+	end
+	local x1, y1 = ui.reaper.ImGui_GetItemRectMin(ui.ctx)
+	local x2, y2 = ui.reaper.ImGui_GetItemRectMax(ui.ctx)
+	local draw = ui.reaper.ImGui_GetWindowDrawList(ui.ctx)
+	if native ~= 0 and ui.reaper.ImGui_DrawList_AddRectFilled then
+		ui.reaper.ImGui_DrawList_AddRectFilled(draw, x1, y1, x2, y2, ui.theme.color(ui, native))
+	elseif ui.reaper.ImGui_DrawList_AddRect then
+		ui.reaper.ImGui_DrawList_AddRect(draw, x1, y1, x2, y2, ui.roles.border or ui.roles.muted or 0xFFFFFF66)
+	end
+end
+
+local function write_cue_colors(ui, native)
+	ui.host.begin_batch()
+	for _, id in ipairs(ui.state.color_ids or {}) do
+		ui.host.set_cue_color(id, native)
+	end
+	ui.host.end_batch()
+end
+
+local function color_modal(ui)
+	local old = ui.state.color_old or 0
+	local fresh = ui.color_new
+	if fresh == nil then
+		fresh = old
+	end
+	ui.reaper.ImGui_Text(ui.ctx, "Old")
+	ui.reaper.ImGui_SameLine(ui.ctx)
+	color_swatch(ui, old)
+	ui.reaper.ImGui_SameLine(ui.ctx)
+	ui.reaper.ImGui_Text(ui.ctx, "New")
+	ui.reaper.ImGui_SameLine(ui.ctx)
+	color_swatch(ui, fresh)
+	local wheel = ui.color_wheel
+	if wheel == nil then
+		wheel = old ~= 0 and old or 0
 	end
 	local picker_flags = ui.theme.picker_flags(ui, { "NoLabel" })
-	local grip = 8
-	if ui.reaper.ImGui_GetFrameHeight then
-		grip = math.floor(ui.reaper.ImGui_GetFrameHeight(ui.ctx) * 0.5)
-	end
-	ui.reaper.ImGui_Dummy(ui.ctx, 1, grip)
-	local changed, picked = ui.reaper.ImGui_ColorPicker3(ui.ctx, "##cue-color", ui.edit_color(current ~= 0 and current or 0), picker_flags)
-	ui.reaper.ImGui_Dummy(ui.ctx, 1, grip)
+	local changed, picked = ui.reaper.ImGui_ColorPicker3(ui.ctx, "##cue-color", ui.edit_color(wheel ~= 0 and wheel or 0), picker_flags)
 	if changed then
 		local native = ui.native_from_imgui(picked)
-		begin_color_undo(ui, "cue-row")
-		ui.host.begin_batch()
-		for _, id in ipairs(ids) do
-			window_state.note_unlinked(ui.state, ui.host.set_cue_color(id, native))
-		end
-		ui.host.end_batch()
+		ui.color_wheel = native
+		ui.color_new = native
+		begin_color_undo(ui, "cue-color")
+		write_cue_colors(ui, native)
 	end
 	if ui.reaper.ImGui_Button(ui.ctx, "Clear") then
 		end_color_undo(ui)
+		ui.color_new = 0
 		ui.commit("TCM Color", function()
-			for _, id in ipairs(ids) do
-				window_state.note_unlinked(ui.state, ui.host.set_cue_color(id, 0))
+			for _, id in ipairs(ui.state.color_ids or {}) do
+				ui.host.set_cue_color(id, 0)
 			end
 		end)
+	end
+end
+
+local function color_frame(ui)
+	ui.color_modal_open = false
+	if ui.state.edits_allowed and ui.state.color_pending then
+		ui.reaper.ImGui_OpenPopup(ui.ctx, "cue-color")
+		ui.state.color_pending = nil
+	end
+	if ui.state.edits_allowed and ui.mark_popup(ui.reaper.ImGui_BeginPopup(ui.ctx, "cue-color")) then
+		ui.color_modal_open = true
+		color_modal(ui)
+		ui.reaper.ImGui_EndPopup(ui.ctx)
+	end
+	if not ui.color_modal_open and ui.color_undo == "cue-color" then
+		end_color_undo(ui)
 	end
 end
 
@@ -207,6 +269,7 @@ return {
 	end_color_undo = end_color_undo,
 	begin_color_undo = begin_color_undo,
 	row = row_menu_body,
+	color_frame = color_frame,
 	end_color = end_color_undo,
 	begin_color = begin_color_undo,
 }

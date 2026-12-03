@@ -42,7 +42,7 @@ end
 if not cues_script:find("ImGui_TableHeader(ui.ctx, delta_label)\n\tif ui.reaper.ImGui_IsItemClicked(ui.ctx) then", 1, true) then
 	fail("delta heading click is not read")
 end
-if not cues_script:find('ui.view.delta_text(scope.all_rows, marker_id, scope.position, ui.state.live, ui.state.delta_mode, scope.rate)', 1, true) or not cues_script:find('editing.cell(ui, marker_id, "delta", delta_value', 1, true) then
+if not cues_script:find('ui.view.display_delta(scope.all_rows, marker_id, scope.position, ui.state.live, ui.state.delta_mode, scope.rate, state_count)', 1, true) or not cues_script:find('editing.cell(ui, marker_id, "delta", delta_value', 1, true) then
 	fail("delta cell does not count down")
 end
 

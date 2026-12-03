@@ -8,8 +8,44 @@ local DELTA_FORM = "Delta uses a number of seconds or hours:minutes:seconds:fram
 
 local take_number
 
+local closures = 0
+
+local function closure_count()
+	return closures
+end
+
+local function field_keys(id_text)
+	return {
+		id_text .. "cue_number",
+		id_text .. "cue_name",
+		id_text .. "fade",
+		id_text .. "delay",
+	}
+end
+
+local function needs_fields(ui, id_text)
+	for _, key in ipairs(field_keys(id_text)) do
+		if ui.edit_field[key] then
+			return true
+		end
+	end
+	return false
+end
+
+local function needs_clocks(ui, id_text)
+	return ui.edit_field[id_text .. "time"] or ui.edit_field[id_text .. "delta"]
+end
+
+local function ids_for(ui, scope, marker_id)
+	local cached = ui.frame_targets
+	if cached and ui.state.selected[marker_id] then
+		return cached
+	end
+	return window_state.target_ids(ui.state, scope.all_rows, marker_id)
+end
+
 local function selected_cues(ui, scope, marker_id)
-	local ids = window_state.target_ids(ui.state, scope.all_rows, marker_id)
+	local ids = ids_for(ui, scope, marker_id)
 	if #ids < 2 then
 		return nil
 	end
@@ -26,7 +62,7 @@ local function selected_cues(ui, scope, marker_id)
 	return chosen
 end
 
-local function install(ui, row, scope, marker_id, id_text)
+local function install_clocks(ui, row, scope, marker_id, id_text)
 	ui.field_apply[id_text .. "time"] = function(text)
 		local time = ui.view.parse_clock(text, scope.rate)
 		if not time then
@@ -55,6 +91,10 @@ local function install(ui, row, scope, marker_id, id_text)
 		end
 		return true
 	end
+end
+
+local function install_fields(ui, row, scope, marker_id, id_text)
+	closures = closures + 4
 	ui.field_apply[id_text .. "cue_number"] = function(cue_text)
 		local chosen = selected_cues(ui, scope, marker_id)
 		if chosen then
@@ -108,6 +148,15 @@ local function install(ui, row, scope, marker_id, id_text)
 		end
 		window_state.apply_patch(ui.state, scope.all_rows, marker_id, { delay = delay_number }, ui.commit, ui.host)
 		return true
+	end
+end
+
+local function install(ui, row, scope, marker_id, id_text)
+	if needs_clocks(ui, id_text) then
+		install_clocks(ui, row, scope, marker_id, id_text)
+	end
+	if needs_fields(ui, id_text) then
+		install_fields(ui, row, scope, marker_id, id_text)
 	end
 end
 
@@ -179,10 +228,10 @@ local function draw_highlight(ui, text, hit)
 	return clicked
 end
 
-local function field_cell(ui, marker_id, key, value, hit, kind)
-	local token = tostring(marker_id) .. key
+local function field_cell(ui, marker_id, key, value, hit, kind, token)
+	token = token or (tostring(marker_id) .. key)
 	if not ui.edit_field[token] then
-		show_text(ui, marker_id, value or "", token, key == "cue_name")
+		show_text(ui, marker_id, value or "", token)
 		watch(ui, marker_id, token)
 		return false, value
 	end
@@ -352,6 +401,12 @@ return {
 	draw_highlight = draw_highlight,
 	opens_on_click = opens_on_click,
 	install = install,
+	install_fields = install_fields,
+	install_clocks = install_clocks,
+	needs_fields = needs_fields,
+	needs_clocks = needs_clocks,
+	ids_for = ids_for,
+	closure_count = closure_count,
 	TIME_FORM = TIME_FORM,
 	DELTA_FORM = DELTA_FORM,
 }

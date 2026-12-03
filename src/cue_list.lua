@@ -43,22 +43,44 @@ local function on_track(cue, track)
 	return (cue.folder or "") == track
 end
 
-local function visible(cues, query, filter_on, executor, track_on, track)
+local visible_cache
+
+local function visible(cues, query, filter_on, executor, track_on, track, state_count)
 	local limit_folder = filter_on and executor and executor ~= ""
 	local limit_track = track_on and track and track ~= ""
 	if tostring(query or "") == "" and not limit_folder and not limit_track then
 		return cues or {}
 	end
+	local query_text = tostring(query or "")
+	local folder_key = limit_folder and executor or ""
+	local track_key = limit_track and track or ""
+	if visible_cache
+		and visible_cache.cues == cues
+		and visible_cache.query == query_text
+		and visible_cache.folder == folder_key
+		and visible_cache.track == track_key
+		and visible_cache.state == state_count
+	then
+		return visible_cache.rows
+	end
 	local rows = {}
 	for _, cue in ipairs(cues or {}) do
 		local hit = hit_for(cue, query)
-		local query_ok = tostring(query or "") == "" or hit ~= nil
+		local query_ok = query_text == "" or hit ~= nil
 		local folder_ok = not limit_folder or (cue.folder or "") == executor
 		local track_ok = not limit_track or on_track(cue, track)
 		if query_ok and folder_ok and track_ok then
 			rows[#rows + 1] = copy_row(cue, hit)
 		end
 	end
+	visible_cache = {
+		cues = cues,
+		query = query_text,
+		folder = folder_key,
+		track = track_key,
+		state = state_count,
+		rows = rows,
+	}
 	return rows
 end
 
@@ -92,6 +114,10 @@ local function frame_rate(fps)
 		return 30
 	end
 	return math.floor(fps + 0.5)
+end
+
+local function nudge_delta(frames, seconds, fps)
+	return (tonumber(frames) or 0) / frame_rate(fps) + (tonumber(seconds) or 0)
 end
 
 local function clock_text(seconds, fps, trim)
@@ -251,6 +277,8 @@ local function for_folder(rows, folder)
 	return chosen
 end
 
+local index_slots = {}
+
 local function before_time(left, right)
 	local left_time = left.time or 0
 	local right_time = right.time or 0
@@ -260,12 +288,34 @@ local function before_time(left, right)
 	return (left.marker_id or 0) < (right.marker_id or 0)
 end
 
-local function frame_index(rows, fps)
-	local ordered = {}
-	for _, row in ipairs(rows or {}) do
-		ordered[#ordered + 1] = row
+local function already_ordered(rows)
+	local previous = nil
+	for _, row in ipairs(rows) do
+		if previous and not before_time(previous, row) and before_time(row, previous) then
+			return false
+		end
+		previous = row
 	end
-	table.sort(ordered, before_time)
+	return true
+end
+
+local function frame_index(rows, fps, state_count)
+	local list = rows or {}
+	local rate = frame_rate(fps)
+	for _, slot in ipairs(index_slots) do
+		if slot.rows == list and slot.rate == rate and slot.state == state_count then
+			return slot.index
+		end
+	end
+	local ordered = list
+	if not already_ordered(ordered) then
+		local copy = {}
+		for index, row in ipairs(ordered) do
+			copy[index] = row
+		end
+		table.sort(copy, before_time)
+		ordered = copy
+	end
 	local at = {}
 	local by_folder = {}
 	local folders = {}
@@ -302,7 +352,7 @@ local function frame_index(rows, fps)
 			bucket[#bucket + 1] = { id = id, time = tonumber(row.time) or 0 }
 		end
 	end
-	return {
+	local built = {
 		ordered = ordered,
 		at = at,
 		duplicates = duplicates,
@@ -310,7 +360,25 @@ local function frame_index(rows, fps)
 		by_folder = by_folder,
 		colors = colors,
 		fps = fps,
+		duplicate_cache = {},
 	}
+	index_slots[#index_slots + 1] = {
+		rows = list,
+		rate = rate,
+		state = state_count,
+		index = built,
+	}
+	if #index_slots > 4 then
+		table.remove(index_slots, 1)
+	end
+	return built
+end
+
+local function shown_index(full, filtered, fps, state_count)
+	if type(full) ~= "table" or filtered == nil or filtered == full.ordered then
+		return full
+	end
+	return frame_index(filtered, fps, state_count)
 end
 
 local function resolve_index(value, fps)
@@ -569,16 +637,22 @@ end
 
 local function duplicate_times(rows, marker_id)
 	local index = resolve_index(rows)
-	local cue = row_of(index, marker_id)
-	if not cue or (cue.cue_number or "") == "" then
-		return {}
+	local cache = index.duplicate_cache
+	if cache and cache[marker_id] then
+		return cache[marker_id]
 	end
-	local bucket = index.duplicates[(cue.folder or "") .. "\0" .. cue.cue_number] or {}
+	local cue = row_of(index, marker_id)
 	local times = {}
-	for _, item in ipairs(bucket) do
-		if item.id ~= marker_id then
-			times[#times + 1] = item.time
+	if cue and (cue.cue_number or "") ~= "" then
+		local bucket = index.duplicates[(cue.folder or "") .. "\0" .. cue.cue_number] or {}
+		for _, item in ipairs(bucket) do
+			if item.id ~= marker_id then
+				times[#times + 1] = item.time
+			end
 		end
+	end
+	if cache then
+		cache[marker_id] = times
 	end
 	return times
 end
@@ -621,7 +695,7 @@ local function frame_number(seconds, fps)
 	return total
 end
 
-local function time_clashes(rows, fps)
+local function time_clashes_build(rows, fps)
 	local groups = {}
 	for _, row in ipairs(rows or {}) do
 		local folder = row.folder
@@ -663,6 +737,99 @@ local function time_clashes(rows, fps)
 	return clashes
 end
 
+local clash_cache
+
+local function time_clashes(rows, fps, state_count, live)
+	local rate = frame_rate(fps)
+	local live_flag = live and true or false
+	if clash_cache
+		and clash_cache.rows == rows
+		and clash_cache.rate == rate
+		and clash_cache.state == state_count
+		and clash_cache.live == live_flag
+	then
+		return clash_cache.clashes
+	end
+	local clashes = time_clashes_build(rows, fps)
+	clash_cache = {
+		rows = rows,
+		rate = rate,
+		state = state_count,
+		live = live_flag,
+		clashes = clashes,
+	}
+	return clashes
+end
+
+local display_cache = { state = nil, rate = nil, rows = {} }
+local format_count = 0
+
+local function display_slot(marker_id, state_count, rate)
+	if display_cache.state ~= state_count or display_cache.rate ~= rate then
+		display_cache = { state = state_count, rate = rate, rows = {} }
+	end
+	local slot = display_cache.rows[marker_id]
+	if not slot then
+		slot = {}
+		display_cache.rows[marker_id] = slot
+	end
+	return slot
+end
+
+local function remember(marker_id, field, state_count, rate, produce)
+	local slot = display_slot(marker_id, state_count, rate)
+	local stored = slot[field]
+	if stored ~= nil then
+		return stored
+	end
+	format_count = format_count + 1
+	stored = produce()
+	slot[field] = stored
+	return stored
+end
+
+local function display_time(row, fps, state_count)
+	local rate = frame_rate(fps)
+	return remember(row and row.marker_id, "time", state_count, rate, function()
+		return time_text(row, fps)
+	end)
+end
+
+local function display_delta(rows, marker_id, position, live, mode, fps, state_count)
+	local rate = frame_rate(fps)
+	local field = "delta:" .. tostring(mode or "")
+	if live then
+		field = field .. ":" .. tostring(frame_number(position, fps))
+	end
+	return remember(marker_id, field, state_count, rate, function()
+		return delta_text(rows, marker_id, position, live, mode, fps)
+	end)
+end
+
+local function display_plain(row, field, state_count, fps)
+	local rate = frame_rate(fps)
+	return remember(row and row.marker_id, field, state_count, rate, function()
+		return tostring(row and row[field] or "")
+	end)
+end
+
+local function reset_display()
+	display_cache = { state = nil, rate = nil, rows = {} }
+	format_count = 0
+end
+
+local function fade_active(rows, marker_id, position)
+	if marker_id == nil then
+		return false
+	end
+	for _, row in ipairs(rows or {}) do
+		if row.marker_id == marker_id then
+			return fade_remaining(row, position, true) ~= nil
+		end
+	end
+	return false
+end
+
 local function folder_of(rows, marker_id)
 	for _, row in ipairs(rows or {}) do
 		if row.marker_id == marker_id then
@@ -675,8 +842,10 @@ end
 return {
 	visible = visible,
 	frame_index = frame_index,
+	shown_index = shown_index,
 	last_played = last_played,
 	follow_marker = follow_marker,
+	nudge_delta = nudge_delta,
 	time_text = time_text,
 	edit_changed = edit_changed,
 	parse_clock = parse_clock,
@@ -698,6 +867,14 @@ return {
 	missing_number = missing_number,
 	missing_tip = missing_tip,
 	time_clashes = time_clashes,
+	display_time = display_time,
+	display_delta = display_delta,
+	display_plain = display_plain,
+	reset_display = reset_display,
+	format_count = function()
+		return format_count
+	end,
+	fade_active = fade_active,
 	color_menu = color_menu,
 	gap_text = gap_text,
 	delta_text = delta_text,

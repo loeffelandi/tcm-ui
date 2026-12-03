@@ -279,6 +279,10 @@ local function new()
 		reaper.SetEditCurPos(tonumber(pos) or 0, true, true)
 	end
 
+	function host.project_state()
+		return project_state()
+	end
+
 	function host.frame_rate()
 		local rate = reaper.TimeMap_curFrameRate(0)
 		return rate

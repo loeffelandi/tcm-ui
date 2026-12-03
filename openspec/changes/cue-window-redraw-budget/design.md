@@ -19,7 +19,7 @@ See proposal.md for why. The current code, in the tree with `cue-window-modules`
 
 - Find where the frame time actually goes in the current tree before changing the draw path.
 - Stop paying a full copy, sort, index build, and clash scan on a frame where nothing changed.
-- Make the `neben` layout's cost follow the visible columns, not the executor count.
+- Keep side by side as one row of equal columns, with every executor on screen.
 - Stop allocating objects per visible row that no frame reads.
 - Make an untouched window cost almost nothing, without stepping a running fade bar.
 - Keep the numbers checkable and repeatable in the change.
@@ -58,13 +58,11 @@ The four `field_apply` closures are created only for the row whose field is bein
 
 Alternative: accept the churn and tune the collector. Rejected. It is the tail of the frame-time distribution that the budget measures, and a tuned collector only moves the pause.
 
-### The side-by-side layout draws only visible columns
+### Side by side shows every executor
 
-The `neben` layout gets a horizontal scroll container and a computed column range: a minimum column width, the current scroll offset, and the content width decide which executor columns are submitted. One column on each side is drawn as a margin so scrolling does not show a gap.
+The `neben` layout divides the row width by the executor count and draws every column. There is no horizontal scrollbar.
 
-This is also the layout fix: 40 columns of 25 pixels are not readable, and no amount of micro-optimization makes 40 tables per frame cheap.
-
-Alternative: cap the layout at a fixed number of columns and page with tabs. Rejected. That is a second navigation model next to the existing tabs layout, and it hides executors the operator expects to see by scrolling.
+Rejected: a horizontal scroller with a minimum column width. It hid executors the operator expects to see at once, and the equal columns were the layout they use.
 
 ### Clipper inclusion uses an index
 
@@ -80,7 +78,7 @@ Alternative: cache unconditionally. Rejected. The uncached path already returns 
 
 ### The window stops drawing when nothing changed
 
-The loop checks four cheap conditions before submitting a frame: whether ReaImGui reports input since the last frame, whether the project state count changed, whether the playhead moved, and whether a text field or a popup is open. When none is true, the loop re-defers without touching ImGui, so the previous frame stays on screen.
+The loop checks four cheap conditions before submitting a frame: whether ReaImGui reports input since the last frame, whether the project state count changed, whether the playhead moved, and whether a text field or a popup is open. When none is true, the loop does not call Begin. It calls `ImGui_GetFrameCount` so ReaImGui keeps the context, and the previous frame stays on screen. A defer that does not touch the context destroys it, and the next `GetConfigVar` then fails.
 
 While a fade bar is inside its fade window, the gate stays fully open, because a one-second fade sampled at ten hertz visibly steps. While playback runs without an active fade, the gate opens on a timer at ten to twelve frames per second for the countdown. The playhead and `last_played` are read only while playback runs or live mode is on, and the marked row is otherwise left as it is.
 
@@ -98,8 +96,7 @@ Alternative: cache the whole cell widget tree. Rejected. ImGui widgets are submi
 
 - [A missed invalidation key shows an old cell] → The cache key includes the project state count, which changes on every write. Tests cover a write, a search change, and a theme change.
 - [Skipping frames leaves ImGui's state stale] → The gate reads the window size and the input state without submitting a frame. A smoke test collapses and expands the window while idle.
-- [Horizontal scrolling in `neben` changes how the layout feels] → Columns stay in their order and one margin column is drawn on each side. The change records a before and after screenshot in its verification.
-- [The 10 ms budget is not reachable with these levers] → The fourth measurement decides. The change stops and reports which segment is still over budget instead of shipping a hidden rate cut.
+- [The 10 ms budget is not reachable with these levers] → The fourth measurement decides. The change stops and reports which segment is still over budget instead of shipping a hidden rate cut. Side by side may stay over budget, because hiding columns was rejected.
 - [The operator's show has few executors and the felt cost is elsewhere] → The second profile point runs on that show, and the split names the segment.
 
 ## Migration Plan
@@ -108,4 +105,4 @@ No data migration. The change touches the draw path and the loop gate only. Roll
 
 ## Open Questions
 
-None that change the spec. The minimum column width and the exact margin are set during implementation against the theme's metrics.
+None.

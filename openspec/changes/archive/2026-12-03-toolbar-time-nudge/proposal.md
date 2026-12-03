@@ -6,7 +6,7 @@ Moving a cue by one frame means typing a new time. The cue list has no control t
 
 ## What Changes
 
-- The cue list toolbar gains six buttons after Jump: `-1f`, `+1f`, `-10f`, `+10f`, `-1s`, `+1s`. They are their own group, after Live and Jump.
+- The cue list toolbar gains six buttons after Jump: `-1s`, `-10f`, `-1f`, `+1f`, `+10f`, `+1s`. They are their own group, after Live and Jump.
 - Activating a button adds that delta to every cue selected in the list. One frame is one divided by the project frame rate. An unset or non-positive rate uses 30. Ten frames are ten of those frames. One second is one second.
 - Each selected cue item and its marker move together. The marker id and the marker name stay. Unselected cues stay. The selection stays. The play position stays. No selection changes nothing.
 - The move is one undo, `TCM Time`.

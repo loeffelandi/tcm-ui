@@ -46,6 +46,33 @@ local function clear(state)
 	state.anchor = nil
 end
 
+local function frame_targets(state, rows)
+	if selection_count(state) < 2 then
+		return nil
+	end
+	local list = rows
+	if type(rows) == "table" and rows.ordered and rows.at then
+		list = rows.ordered
+	end
+	local ids = {}
+	for _, row in ipairs(list or {}) do
+		if row.marker_id and state.selected[row.marker_id] then
+			ids[#ids + 1] = row.marker_id
+		end
+	end
+	if #ids < 2 then
+		return nil
+	end
+	return ids
+end
+
+local function ids_for(state, cached, marker_id)
+	if cached and state.selected[marker_id] then
+		return cached
+	end
+	return { marker_id }
+end
+
 local function target_ids(state, rows, edited_id)
 	local list = rows
 	if type(rows) == "table" and rows.ordered and rows.at then
@@ -90,6 +117,8 @@ return {
 	selection_count = selection_count,
 	clear = clear,
 	target_ids = target_ids,
+	frame_targets = frame_targets,
+	ids_for = ids_for,
 	apply_patch = apply_patch,
 	note_unlinked = note_unlinked,
 }

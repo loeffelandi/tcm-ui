@@ -90,6 +90,16 @@ local function with_marked(ui, filtered, rows, marked)
 end
 
 
+local function row_map(drawn)
+	local at = {}
+	for index, row in ipairs(drawn or {}) do
+		if row.marker_id ~= nil then
+			at[row.marker_id] = index
+		end
+	end
+	return at
+end
+
 local function draw_rows(ui, drawn, all_rows, show_executor, position, marked, do_scroll, scroll_target, table_id)
 	ui.state.active_rows = drawn
 	local track_only = show_executor == "track"
@@ -146,16 +156,13 @@ local function draw_rows(ui, drawn, all_rows, show_executor, position, marked, d
 	if type(all_rows) == "table" and all_rows.ordered and all_rows.at then
 		cue_rows = all_rows.ordered
 	end
+	local drawn_at = row_map(drawn)
 	local function include_row(clipper, marker_id)
-		if not marker_id or not ui.reaper.ImGui_ListClipper_IncludeItemByIndex then
+		local index = marker_id and drawn_at[marker_id]
+		if not index or not ui.reaper.ImGui_ListClipper_IncludeItemByIndex then
 			return
 		end
-		for index, row in ipairs(drawn) do
-			if row.marker_id == marker_id then
-				ui.reaper.ImGui_ListClipper_IncludeItemByIndex(clipper, index - 1)
-				return
-			end
-		end
+		ui.reaper.ImGui_ListClipper_IncludeItemByIndex(clipper, index - 1)
 	end
 	local scope = {
 		marked = marked,
@@ -256,4 +263,5 @@ return {
 	layout = layout,
 	rows_have = rows_have,
 	with_marked = with_marked,
+	row_map = row_map,
 }

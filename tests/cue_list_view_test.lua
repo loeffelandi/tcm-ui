@@ -8,6 +8,11 @@ eq(view.edit_changed("", ""), false, "empty text is not a change")
 eq(view.edit_changed("1", "1 "), true, "whitespace is a change")
 eq(view.edit_changed("", " "), true, "a space is not the empty text")
 eq(view.edit_changed("Hero", "Villain"), true, "a different text is a change")
+eq(view.nudge_delta(1, 0, 25), 0.04, "one frame at 25")
+eq(view.nudge_delta(-10, 0, 25), -0.4, "ten frames back at 25")
+eq(view.nudge_delta(0, 1, 25), 1, "one second forward")
+eq(view.nudge_delta(0, -1, 25), -1, "one second back")
+eq(view.nudge_delta(1, 0, 0), 1 / 30, "an unset rate uses 30")
 
 
 local source = assert(io.open("src/cue_list.lua", "r"))
@@ -280,6 +285,12 @@ for _, needle in ipairs({ "Search", "Filter", "Live", "Settings", "Syntax", "Hel
 	calls(cues_script, needle, "cue list is missing " .. needle)
 end
 calls(cues_script, "view.select_all(displayed)", "command a does not select the drawn rows")
+local field_cell = slice(cues_script, "local function field_cell", "function take_number")
+if not field_cell or field_cell:find('key == "cue_name"', 1, true) then
+	fail("the name cell opts out of the selection highlight")
+end
+calls(cues_script, "editing.show_text(ui, marker_id, time_label, time_token, played)", "time does not pass the current cue")
+calls(cues_script, 'editing.show_text(ui, marker_id, delta_value or "", delta_token, played)', "delta does not pass the current cue")
 local escape_branch = slice(cues_script, "menus.escape_chord(ui)", "input.forward(ui)")
 if not escape_branch or not escape_branch:find("window_state.clear(state)", 1, true) then
 	fail("escape does not clear the selection before forwarding")
@@ -313,8 +324,41 @@ calls(cues_script, "delete_cue", "the row menu does not delete a cue")
 calls(cues_script, "ui.editor.accept_edit(previous, new_value, kind)", "cue fields do not use accept_edit")
 calls(cues_script, "ui.editor.canonical_number(text, places)", "cue fields do not store the canonical number")
 calls(cues_script, "ui.view.duplicate_times", "the cue cell does not warn on a duplicate number")
-calls(cues_script, "ui.view.time_clashes(ui.host.list_cue_rows(), ui.host.frame_rate())", "the toolbar does not read time clashes")
+calls(cues_script, "ui.clashes", "the toolbar does not read the clash cache")
+calls(cues_script, "view.time_clashes(rows, rate, state_count, state.live)", "the loop does not cache time clashes")
 calls(cues_script, "ui.host.jump_to", "jump mode does not move the edit cursor")
+local transport = slice(cues_script, "jump_button(ui)\n\ttoolbar_split(ui)", "right_tools(ui)")
+local at = 1
+for _, label in ipairs({ "-1s", "-10f", "-1f", "+1f", "+10f", "+1s" }) do
+	local found = transport and transport:find(label, at, true)
+	if not found then
+		fail("transport buttons are not in order after Jump")
+		break
+	end
+	at = found + #label
+end
+local nudge = slice(cues_script, "local function transport_nudge", "local function place_at_right")
+calls(nudge, 'commit("TCM Time"', "transport does not commit TCM Time")
+calls(nudge, "ui.host.apply_cue_time", "transport does not move the cue time")
+calls(nudge, "ui.view.nudge_delta", "transport does not use the frame delta")
+calls(nudge, "menus.selected_ids(ui, ui.list_rows)", "transport does not use the list selection")
+if not nudge or nudge:find("jump_to", 1, true) or nudge:find("state.selected", 1, true) then
+	fail("transport moves the playhead or the selection")
+end
+local draw_body = slice(cues_script, "local function draw(ui)", "local function status")
+local splits = 0
+local from = 1
+while draw_body do
+	local found = draw_body:find("\n\ttoolbar_split(ui)", from, true)
+	if not found then
+		break
+	end
+	splits = splits + 1
+	from = found + 1
+end
+if splits ~= 3 then
+	fail("the toolbar draw does not split three times")
+end
 calls(cues_script, "ui.view.apply_click", "row selection is not wired")
 calls(cues_script, "host.selected_cue_markers()", "the window does not read the arrange selection")
 calls(cues_script, "view.follow_marker(selected_count, follow_ids)", "the window does not follow one cue item")
@@ -333,6 +377,28 @@ for _, forbidden in ipairs({ "host.jump_to", "host.apply_cue", "host.set_marker"
 	end
 end
 calls(cues_script, "ui.view.gradient_band", "the executor split does not use the band")
+local row_menu = slice(cues_script, "local function row_menu_body", "local function color_swatch")
+if not row_menu or row_menu:find("ColorPicker3", 1, true) or row_menu:find('ImGui_Button(ui.ctx, "Clear")', 1, true) then
+	fail("the row menu draws a color wheel or a clear button")
+end
+calls(row_menu, 'ImGui_MenuItem(ui.ctx, "Color"', "the row menu has no color item")
+local color_modal = slice(cues_script, "local function color_modal", "\nreturn {")
+calls(color_modal, "ColorPicker3", "the color modal has no wheel")
+calls(color_modal, "Old", "the color modal has no old swatch")
+calls(color_modal, "New", "the color modal has no new swatch")
+calls(color_modal, "Clear", "the color modal has no clear")
+calls(color_modal, 'begin_color_undo(ui, "cue-color")', "the color modal does not own its undo")
+if not color_modal:find('not ui.color_modal_open and ui.color_undo == "cue-color"', 1, true) or not color_modal:find("end_color_undo(ui)", 1, true) then
+	fail("closing the color modal does not end its undo")
+end
+local drawn = slice(cues_script, "local function draw_rows", "local function layout")
+if not drawn or drawn:find("ColorPicker3", 1, true) then
+	fail("the cue table draws a color wheel")
+end
+local executor_menu = slice(cues_script, "local function executor_cell_menu", "local function executor_cell(")
+if not executor_menu or executor_menu:find("ColorPicker3", 1, true) then
+	fail("the executor cell menu draws a color wheel")
+end
 calls(cues_script, "ui.host.set_child_track_color", "the executor menu does not color a child track")
 calls(cues_script, "set_executor_color", "the executor menu does not color the folder")
 local track_script = assert(io.open("scripts/tcm-track-color.lua", "r"))

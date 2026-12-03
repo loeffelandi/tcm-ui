@@ -62,6 +62,10 @@ local toolbar = require("cue_window.toolbar")
 local executor = require("cue_window.executor")
 local menus = require("cue_window.menus")
 local grid = require("cue_window.table")
+local profile = require("cue_window.profile")
+local redraw = require("cue_window.redraw")
+local samples = profile.new()
+local gate = redraw.new()
 local ui = {
 	reaper = reaper,
 	ctx = ctx,
@@ -142,7 +146,53 @@ local function close_frame()
 	theme.pop(ui)
 end
 
+local function stamp()
+	if reaper.time_precise then
+		return reaper.time_precise()
+	end
+	return 0
+end
+
+local function dump_profile()
+	local folder = reaper.GetResourcePath() .. "/Scripts/TCM-UI"
+	local file = io.open(folder .. "/tcm-cues-err.txt", "w")
+	if not file then
+		return
+	end
+	file:write(profile.report(samples))
+	file:write("\n")
+	file:close()
+end
+
 local function loop()
+	local playing = host.is_playing()
+	local read_clock = playing or state.live
+	local position = nil
+	local rows = nil
+	local marked = nil
+	if read_clock then
+		position = host.play_position()
+		rows = host.list_cue_rows()
+		marked = view.last_played(rows, position)
+	end
+	local sample = redraw.observe(reaper, gate, {
+		now = stamp(),
+		playing = playing,
+		live = state.live,
+		playhead = position,
+		state_count = host.project_state(),
+		popup = menu_keys or ui.block_shortcuts,
+		text = hold_keys,
+		fade = playing and view.fade_active(rows, marked, position),
+		input = false,
+	})
+	if not redraw.wants(gate, sample) then
+		if redraw.keep(reaper, ctx) then
+			host.follow_cue_items()
+			reaper.defer(guarded)
+		end
+		return
+	end
 	input.scope(ui, hold_keys or steal_keys, menu_keys)
 	ui.block_shortcuts = false
 	theme.push(ui)
@@ -169,15 +219,21 @@ local function loop()
 		end
 		state.edits_allowed = matches
 		last_error = toolbar.status(ui, last_error)
-		local rows = host.list_cue_rows()
+		if not rows then
+			rows = host.list_cue_rows()
+		end
+		local t_rows = stamp()
 		ui.list_rows = rows
 		ui.row_menu_open = false
-		local position = host.play_position()
+		if not read_clock then
+			position = nil
+			marked = nil
+		end
 		local context = host.track_context()
 		local executor = context and context.folder or ""
 		local track_name = context and context.name or ""
-		local marked = view.last_played(rows, position)
-		local filtered = view.visible(rows, state.search_text, state.filter_executor, executor, state.filter_track, track_name)
+		local state_count = host.project_state()
+		local filtered = view.visible(rows, state.search_text, state.filter_executor, executor, state.filter_track, track_name, state_count)
 		local follow_id = nil
 		if state.edits_allowed then
 			local selected_count, follow_ids = host.selected_cue_markers()
@@ -200,11 +256,12 @@ local function loop()
 			filtered = grid.with_marked(ui, filtered, rows, marked)
 		end
 		local rate = host.frame_rate()
-		local frame = view.frame_index(rows, rate)
-		local shown = frame
-		if filtered ~= rows then
-			shown = view.frame_index(filtered, rate)
-		end
+		local frame = view.frame_index(rows, rate, state_count)
+		local shown = view.shown_index(frame, filtered, rate, state_count)
+		local t_index = stamp()
+		ui.clashes = view.time_clashes(rows, rate, state_count, state.live)
+		local t_clash = stamp()
+		ui.frame_targets = window_state.frame_targets(state, frame)
 		local marked_row = marked and frame.at[marked] and frame.ordered[frame.at[marked]]
 		local marked_folder = marked_row and marked_row.folder or ""
 		local names = shown.folders
@@ -257,6 +314,7 @@ local function loop()
 			scroll_target = scroll_target,
 			marked_folder = marked_folder,
 		})
+		local t_draw = stamp()
 		editing.settle(ui)
 		if state.edits_allowed and state.menu_pending then
 			reaper.ImGui_OpenPopup(ctx, "cue-row")
@@ -272,6 +330,7 @@ local function loop()
 		if not ui.row_menu_open and ui.color_undo == "cue-row" then
 			menus.end_color_undo(ui)
 		end
+		menus.color_frame(ui)
 		if font_pushed then
 			reaper.ImGui_PopFont(ctx)
 			font_pushed = false
@@ -311,6 +370,22 @@ local function loop()
 		else
 			steal_keys = false
 		end
+		if reaper.ImGui_GetWindowWidth and reaper.ImGui_GetWindowHeight then
+			local dock = reaper.ImGui_GetWindowDockID and reaper.ImGui_GetWindowDockID(ctx) or 0
+			redraw.note_window(gate, reaper.ImGui_GetWindowWidth(ctx), reaper.ImGui_GetWindowHeight(ctx), dock)
+		end
+		if focused and reaper.ImGui_IsKeyPressed and reaper.ImGui_Key_F12 and reaper.ImGui_IsKeyPressed(ctx, reaper.ImGui_Key_F12(), false) then
+			dump_profile()
+			hold_keys = true
+		end
+		local t_end = stamp()
+		profile.push(samples, state.layout, {
+			index = t_index - t_rows,
+			clashes = t_clash - t_index,
+			draw = t_draw - t_clash,
+			tail = t_end - t_draw,
+			total = t_end - t_rows,
+		})
 	end
 	if not open then
 		editing.flush_bound(ui)

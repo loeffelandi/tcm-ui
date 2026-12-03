@@ -29,18 +29,14 @@ With 1000 cues and 40 executors, the cue list MUST stay interactive. Scrolling, 
 - **WHEN** the same profile runs with 2000 cues instead of 1000
 - **THEN** p50 rises by no more than 20 %
 
-#### Scenario: Four times the executors
-- **WHEN** the same profile runs with 160 executors instead of 40
-- **THEN** p50 rises by no more than 20 %
-
 ## ADDED Requirements
 
-### Requirement: Cost follows the visible rows and columns
-The cue window MUST draw only the rows and the executor columns that are visible in its content area. Scrolling sideways MUST reveal a column that was not drawn a frame earlier. The number of cues and executors outside the content area MUST NOT raise the per-frame cost.
+### Requirement: Cost follows the visible rows
+The cue window MUST draw only the rows that are visible in its content area. Side by side MUST show every executor column at once, and each column MUST take an equal share of the width. The number of cues outside the viewport MUST NOT raise the per-frame cost.
 
-#### Scenario: Forty executors side by side
-- **WHEN** the project has 40 executors, the layout is `side by side`, and the window is 1200 pixels wide
-- **THEN** only the columns that fit the content width are drawn and horizontal scrolling reaches the rest
+#### Scenario: Every executor stays on screen
+- **WHEN** the layout is side by side and the project has more than one executor
+- **THEN** every executor column is visible and the row has no horizontal scrollbar
 
 #### Scenario: A thousand rows off screen
 - **WHEN** the list is scrolled to the middle with 1000 cues loaded

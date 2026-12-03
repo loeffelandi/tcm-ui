@@ -592,7 +592,7 @@ Live MUST be a button labeled Live with an icon beside the word and no checkbox,
 - **THEN** the toolbar does not show Rename
 
 ### Requirement: The toolbar groups its controls
-The toolbar MUST separate three groups with a vertical line: search with the filter, the layout icons, and Live with Jump. It MUST NOT show a name field, Interval, or Rename.
+The toolbar MUST separate four groups with a vertical line: search with the filter, the layout icons, Live with Jump, and the transport buttons. It MUST NOT show a name field, Interval, or Rename.
 
 #### Scenario: A line follows the filter
 - **WHEN** the cue list is open
@@ -604,10 +604,14 @@ The toolbar MUST separate three groups with a vertical line: search with the fil
 
 #### Scenario: A line follows Live
 - **WHEN** the cue list is open
-- **THEN** Jump follows Live in the last group and no name field follows Jump
+- **THEN** a vertical line sits between Jump and -1s, and no name field follows the transport buttons
+
+#### Scenario: Transport is the last group
+- **WHEN** the cue list is open
+- **THEN** +1s is the last control of that group and no name field follows it
 
 ### Requirement: The cue list toolbar stays on one row
-From the left, the toolbar MUST show Search, the filter icon, List, Side by side, Tabs, Live, and Jump. The toolbar MUST NOT show Select all, Clear selection, a name field, Interval, or Rename. The settings gear MUST be the last control and MUST sit at the right edge of that row.
+From the left, the toolbar MUST show Search, the filter icon, List, Side by side, Tabs, Live, Jump, -1s, -10f, -1f, +1f, +10f, and +1s. The toolbar MUST NOT show Select all, Clear selection, a name field, Interval, or Rename. The settings gear MUST be the last control and MUST sit at the right edge of that row.
 
 #### Scenario: The gear sits at the right edge
 - **WHEN** the cue list is open
@@ -620,6 +624,10 @@ From the left, the toolbar MUST show Search, the filter icon, List, Side by side
 #### Scenario: Jump follows Live
 - **WHEN** the cue list is open
 - **THEN** Jump is immediately after Live
+
+#### Scenario: Transport follows Jump
+- **WHEN** the cue list is open
+- **THEN** -1s is immediately after Jump
 
 ### Requirement: The Executor cell opens one color menu
 Clicking an Executor cell MUST open one menu. That menu MUST contain one control for the executor color and MUST NOT contain a separate control for each cue of that executor. Setting the executor control MUST set the folder track color and MUST NOT rewrite a marker name.
@@ -689,7 +697,7 @@ A click on a cue MUST select that cue and clear every other selection. The click
 - **THEN** no column is a checkbox
 
 ### Requirement: Shift-click extends the selection
-Shift-click MUST select every visible cue from the range start to the clicked cue, in the order shown, and MUST keep that range selected. The range start is the cue of the last plain click, or the first shown cue after Command-A. When nothing is shown, the next shift-click MUST select only the clicked cue. Shift-click MUST NOT start editing a field.
+Shift-click MUST select every visible cue from the range start to the clicked cue, in the order shown, and MUST keep that range selected. The range start is the cue of the last plain click, or the first shown cue after Command-A. After the selection is cleared, the next shift-click MUST select only the clicked cue. When nothing is shown, the next shift-click MUST select only the clicked cue. Shift-click MUST NOT start editing a field.
 
 #### Scenario: Shift-click takes the rows between
 - **WHEN** the user clicks the cue at 2 seconds and shift-clicks the cue at 8 seconds
@@ -698,6 +706,10 @@ Shift-click MUST select every visible cue from the range start to the clicked cu
 #### Scenario: Shift-click after Command-A starts at the top
 - **WHEN** the user presses Command-A and then shift-clicks the third shown cue
 - **THEN** the selection is the first shown cue through that third cue
+
+#### Scenario: Shift-click after a clear selects one cue
+- **WHEN** the user presses Command-A, presses Escape, and then shift-clicks a cue
+- **THEN** only that cue is selected
 
 ### Requirement: Command-click toggles one cue
 Command-click MUST add the clicked cue when it is not selected and remove it when it is selected. Other selected cues MUST stay selected. It MUST NOT start editing a field.
@@ -711,26 +723,46 @@ Command-click MUST add the clicked cue when it is not selected and remove it whe
 - **THEN** only the other cue stays selected
 
 ### Requirement: A right-click colors the row
-A right-click on a cue MUST open one menu that can set that cue's own color or clear it. The color MUST tint every cell of that row except the Executor column. While the row is selected, the Name cell MUST keep that color visible. Clearing the color MUST remove that tint. Setting or clearing the color MUST NOT rewrite the marker name.
+A right-click on a cue MUST open one menu. The menu MUST show Color and MUST NOT show a color wheel or a Clear control. Choosing Color MUST open the Color modal and MUST NOT write a color. The color MUST tint every cell of that row except the Executor column. While the row is selected, the Name cell MUST show the same selection highlight as the Cue cell. Clearing the color from the Color modal MUST remove that tint. Setting or clearing the color MUST NOT rewrite the marker name.
+
+#### Scenario: The menu shows Color
+- **WHEN** the user right-clicks a cue
+- **THEN** the menu shows Color and does not show a color wheel or Clear
 
 #### Scenario: The row takes the cue color
-- **WHEN** the user sets a cue's color to red from its menu
+- **WHEN** the user sets a cue's color to red from its Color modal
 - **THEN** that row is tinted red, the Executor cell is not tinted red, and the marker name is unchanged
 
+#### Scenario: A selected Name cell shows the highlight
+- **WHEN** a cue's row is tinted red and that cue is selected
+- **THEN** the Name cell shows the same selection highlight as the Cue cell
+
+#### Scenario: An unselected Name cell shows the cue color
+- **WHEN** a cue's row is tinted red and that cue is not selected
+- **THEN** the Name cell is tinted red
+
 #### Scenario: Clearing the color removes the tint
-- **WHEN** a cue's row is tinted and the user clears the color from its menu
+- **WHEN** a cue's row is tinted and the user clears the color from its Color modal
 - **THEN** the row has no cue tint and the marker name is unchanged
 
 ### Requirement: A selection shares one color
-When the clicked cue is selected and more than one cue is selected, the menu color MUST apply to every selected cue. When the clicked cue is not selected, the menu color MUST apply only to that cue.
+When the clicked cue is selected and more than one cue is selected, the Color modal MUST apply to every selected cue in the open project. When the clicked cue is not selected, the Color modal MUST apply only to that cue. Those cues are fixed when Color is chosen.
 
 #### Scenario: Three selected cues take one color
-- **WHEN** three cues are selected and the user sets red from the menu of one of them
-- **THEN** all three rows are tinted red and each Name cell shows red while those cues stay selected
+- **WHEN** three cues are selected and the user sets red from the Color modal of one of them
+- **THEN** all three rows are tinted red
+
+#### Scenario: A selected Name cell does not stay red
+- **WHEN** three cues are tinted red and stay selected
+- **THEN** each Name cell shows the selection highlight
 
 #### Scenario: A cue outside the selection is colored alone
-- **WHEN** two cues are selected and the user sets blue from the menu of a cue that is not selected
+- **WHEN** two cues are selected and the user sets blue from the Color modal of a cue that is not selected
 - **THEN** only that cue's row is tinted blue and the two selected cues are unchanged
+
+#### Scenario: A later selection change stays out
+- **WHEN** the Color modal is open for one cue and the user selects other cues before setting red
+- **THEN** only the cue the modal was opened for is tinted red
 
 ### Requirement: The toolbar leaves rename off the row
 The toolbar MUST NOT show Name, Interval, or Rename.
@@ -1073,7 +1105,7 @@ An action on the selected track MUST set that track's color. The folder track MU
 - **THEN** that track's color changes and every marker name stays unchanged
 
 ### Requirement: An idle cue window passes REAPER shortcuts
-While the cue window is focused, no text field is being edited, and no menu is open, a REAPER main shortcut MUST run in REAPER. The cue list MUST NOT use space, Enter, or the arrow keys to move between its controls.
+While the cue window is focused, no text field is being edited, and no menu is open, a REAPER main shortcut MUST run in REAPER, except the Escape that clears a cue selection. The cue list MUST NOT use space, Enter, or the arrow keys to move between its controls.
 
 #### Scenario: Space starts and stops playback
 - **WHEN** the cue window is focused, no text field is being edited, no menu is open, and the user presses space
@@ -1082,6 +1114,10 @@ While the cue window is focused, no text field is being edited, and no menu is o
 #### Scenario: Arrow keys stay with REAPER
 - **WHEN** the cue window is focused, no text field is being edited, no menu is open, and the user presses an arrow key
 - **THEN** the cue list does not move a highlight from one control to another
+
+#### Scenario: The Escape that clears a selection stays in the window
+- **WHEN** a cue is selected, the window is focused, no text field is being edited, no menu is open, and the user presses Escape
+- **THEN** REAPER does not receive that Escape
 
 ### Requirement: A cue text field keeps keystrokes
 While the search field or a cue cell is being edited, keystrokes MUST go to that field and MUST NOT run the REAPER shortcut for that key. Escape MUST leave the field.
@@ -1714,3 +1750,185 @@ When an item still carries cue fields in its notes, the system MUST move those f
 #### Scenario: The second read
 - **WHEN** the same item is read again
 - **THEN** no second undo step is added and the stored fields are unchanged
+
+### Requirement: Escape clears the cue selection
+While the cue window is focused, no text field is being edited, no menu is open, and at least one cue is selected, Escape MUST clear that selection. The window owns the selection, keyed by marker id. That Escape MUST NOT run in REAPER. When no cue is selected, Escape MUST run in REAPER and the selection MUST stay empty.
+
+#### Scenario: Escape clears every selected cue
+- **WHEN** the shown cues are selected and the user presses Escape
+- **THEN** no cue is selected and REAPER does not receive that Escape
+
+#### Scenario: Escape with nothing selected runs in REAPER
+- **WHEN** no cue is selected and the user presses Escape
+- **THEN** no cue is selected and REAPER receives that Escape
+
+#### Scenario: Escape leaves an edited field without clearing
+- **WHEN** a cue is selected, its name is being edited, and the user presses Escape
+- **THEN** the field stops editing and that cue stays selected
+
+#### Scenario: An open menu keeps the selection
+- **WHEN** a cue menu is open, cues are selected, and the user presses Escape
+- **THEN** those cues stay selected
+
+#### Scenario: An unfocused window ignores Escape
+- **WHEN** the cue window is not focused, a cue is selected, and the user presses Escape
+- **THEN** that cue stays selected
+
+#### Scenario: A missing key query does nothing
+- **WHEN** the window cannot query keys, a cue is selected, and the user presses Escape
+- **THEN** that cue stays selected and no message is shown
+
+### Requirement: A plain toolbar click clears the cue selection
+A plain click on the toolbar row that lands on no control MUST clear the window's cue selection. A click on Search, the filter, a layout icon, Live, Jump, Time clash, Help, or Settings MUST leave the selection unchanged. A click that closes an open menu MUST leave it unchanged. Command-click and shift-click on the empty toolbar MUST leave it unchanged.
+
+#### Scenario: The empty toolbar clears the selection
+- **WHEN** cues are selected and the user plain-clicks the toolbar row between its controls
+- **THEN** no cue is selected
+
+#### Scenario: A toolbar control keeps the selection
+- **WHEN** cues are selected and the user clicks Live
+- **THEN** those cues stay selected
+
+#### Scenario: Dismissing a menu keeps the selection
+- **WHEN** a cue menu is open, cues are selected, and the user clicks the empty toolbar
+- **THEN** those cues stay selected
+
+#### Scenario: Command-click on the empty toolbar keeps the selection
+- **WHEN** cues are selected and the user command-clicks the empty toolbar
+- **THEN** those cues stay selected
+
+### Requirement: A clear drops every selected cue
+The window owns the selection, keyed by marker id. A clear MUST remove every selected id, from one through many, including an id that is not shown, a negative id, and an id whose marker was removed outside the window. Two items that share one id are one entry. A missing marker MUST NOT be recreated. The user MUST see no message. Cues in another open project MUST stay unchanged.
+
+#### Scenario: A hidden cue is cleared too
+- **WHEN** two shown cues and one cue hidden by search are selected and the user presses Escape
+- **THEN** none of the three is selected
+
+#### Scenario: A negative id is cleared quietly
+- **WHEN** a selected cue's marker id is negative and the user presses Escape
+- **THEN** that cue is not selected and no message is shown
+
+#### Scenario: A deleted marker is not restored
+- **WHEN** a selected cue's marker was removed outside the window and the user presses Escape
+- **THEN** that cue is not selected, the marker is not recreated, and no message is shown
+
+#### Scenario: A shared marker id is one entry
+- **WHEN** two cue items share one selected marker id and the user presses Escape
+- **THEN** that id is not selected and both items stay
+
+#### Scenario: Another project stays
+- **WHEN** the cue window shows one project, another project tab is open, and the user presses Escape
+- **THEN** only the shown project's selection is cleared
+
+### Requirement: A clear leaves the show untouched
+Clearing the selection MUST NOT change a marker, a cue field, the play position, or the last-played mark, MUST NOT change the arrange item selection, and MUST NOT add an undo step. It MUST clear the shift-click range start. A read of the selection MUST NOT write to the project.
+
+#### Scenario: Markers and playback stay
+- **WHEN** cues are selected and the user presses Escape
+- **THEN** every marker name and cue field is unchanged, the play position and the last-played mark are unchanged, and no undo step is added
+
+#### Scenario: Arrange items stay selected
+- **WHEN** arrange cue items are selected, cues in the window are selected, and the user presses Escape
+- **THEN** the arrange item selection is unchanged and the window selection is empty
+
+#### Scenario: The range start is gone
+- **WHEN** the user presses Command-A and then Escape
+- **THEN** the shift-click range start is clear
+
+### Requirement: The Color modal shows the old and the new color
+A cue is keyed by its marker id, and the cue list owns that cue's color. The modal is closed or open. Choosing Color opens it. Closing it returns it to closed. Opening it MUST NOT write. Old is that cue's own color when the modal opens and stays fixed while it is open. New starts equal to Old.
+
+#### Scenario: Old and New start on the cue color
+- **WHEN** a cue's own color is red and the user opens its Color modal
+- **THEN** Old and New both show red, and the cue stays red
+
+#### Scenario: No own color starts empty
+- **WHEN** a cue has no color of its own and the user opens its Color modal
+- **THEN** Old and New are empty, not black, and not the executor color
+
+#### Scenario: The first change writes New
+- **WHEN** Old is red and the user chooses blue in the open modal
+- **THEN** New shows blue, the cue's own color is blue, and Old still shows red
+
+#### Scenario: Closing without a change writes nothing
+- **WHEN** the user opens the Color modal and closes it without choosing a color
+- **THEN** the cue's own color is unchanged
+
+#### Scenario: A color edited outside stays out of Old
+- **WHEN** the modal is open and the marker color is changed outside the cue list
+- **THEN** Old stays the color from when the modal opened
+
+#### Scenario: The modal has no number fields
+- **WHEN** the Color modal is open
+- **THEN** it does not show red, green, and blue number fields
+
+### Requirement: One color drag is one undo
+A picker change while the modal is open MUST be one undo named TCM Color. That undo MUST end when the modal closes. Clear MUST end that undo when one is open, write no own color as its own TCM Color undo, and leave the modal open. Opening the menu MUST NOT write.
+
+#### Scenario: A drag is one undo
+- **WHEN** the user sets blue and then green in one open modal and then closes it
+- **THEN** one undo named TCM Color restores the color from before that modal
+
+#### Scenario: Clear is its own undo
+- **WHEN** the user sets blue in the modal and then clears it
+- **THEN** New is empty, the cue has no own color, the modal stays open, and a separate TCM Color undo restores blue
+
+#### Scenario: The menu writes nothing
+- **WHEN** the user opens the menu and does not choose Color
+- **THEN** no cue color changes and no TCM Color undo is added
+
+### Requirement: A missing marker is skipped
+A cue is keyed by its marker id. A nil id, a false id, a negative id, and a marker that is gone MUST be skipped. The user MUST see no error. The modal MUST stay open. Other cues chosen with it MUST still take the color. A write in the open project MUST leave every other project unchanged.
+
+#### Scenario: A deleted marker is skipped
+- **WHEN** the modal was opened for two cues and one marker is deleted before the user sets red
+- **THEN** the remaining cue is red, the modal stays open, and the user sees no error
+
+#### Scenario: A bad id is skipped
+- **WHEN** a chosen cue has a nil, false, or negative marker id and the user sets red
+- **THEN** that cue is skipped, any other chosen cue is red, and the user sees no error
+
+#### Scenario: Another project stays
+- **WHEN** the user sets a cue color in the open project
+- **THEN** cues in another project keep their colors
+
+### Requirement: The toolbar shows six transport buttons
+The toolbar MUST show six buttons labeled -1s, -10f, -1f, +1f, +10f, and +1s, in that order, immediately after Jump.
+
+#### Scenario: The labels are the deltas
+- **WHEN** the cue list is open
+- **THEN** the transport buttons read -1s, -10f, -1f, +1f, +10f, and +1s, in that order
+
+### Requirement: A transport button shifts every selected cue
+Activating a transport button MUST add its delta to every cue selected in the list and MUST leave every other cue at its time. The cue item and its marker MUST move to the new time. The marker id and the marker name MUST stay unchanged. The selection and the play position MUST stay. The undo MUST be one TCM Time block. With no cue selected, every cue MUST stay at its time.
+
+#### Scenario: Two selected cues move by one frame
+- **WHEN** the frame rate is 25, cues at 1 second and 3 seconds are selected, another cue is not, and the user activates +1f
+- **THEN** the selected cues are at 1.04 seconds and 3.04 seconds, the other cue stays, and both marker ids and names stay unchanged
+
+#### Scenario: No selection changes nothing
+- **WHEN** no cue is selected and the user activates -10f
+- **THEN** every cue stays at its time
+
+#### Scenario: Playback stays
+- **WHEN** playback is at 8 seconds, a cue at 2 seconds is selected, and the user activates +1s
+- **THEN** playback stays at 8 seconds and that cue is at 3 seconds
+
+#### Scenario: A nudge may pass zero
+- **WHEN** a selected cue is at 0.5 seconds and the user activates -1s
+- **THEN** that cue is at -0.5 seconds
+
+### Requirement: Transport deltas use frames and seconds
+-1f and +1f MUST be one project frame. -10f and +10f MUST be ten project frames. -1s and +1s MUST be one second. An unset or non-positive frame rate MUST use 30.
+
+#### Scenario: Ten frames at 25
+- **WHEN** the frame rate is 25, a selected cue is at 1 second, and the user activates -10f
+- **THEN** that cue is at 0.6 seconds
+
+#### Scenario: One second
+- **WHEN** a selected cue is at 1 second and the user activates +1s
+- **THEN** that cue is at 2 seconds
+
+#### Scenario: An unset rate uses 30
+- **WHEN** the frame rate is unset, a selected cue is at 0, and the user activates +1f
+- **THEN** that cue is at 1/30 second

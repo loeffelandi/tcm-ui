@@ -15,14 +15,14 @@ The toolbar MUST separate four groups with a vertical line: search with the filt
 
 #### Scenario: A line follows Live
 - **WHEN** the cue list is open
-- **THEN** a vertical line sits between Jump and -1f, and no name field follows the transport buttons
+- **THEN** a vertical line sits between Jump and -1s, and no name field follows the transport buttons
 
 #### Scenario: Transport is the last group
 - **WHEN** the cue list is open
 - **THEN** +1s is the last control of that group and no name field follows it
 
 ### Requirement: The cue list toolbar stays on one row
-From the left, the toolbar MUST show Search, the filter icon, List, Side by side, Tabs, Live, Jump, -1f, +1f, -10f, +10f, -1s, and +1s. The toolbar MUST NOT show Select all, Clear selection, a name field, Interval, or Rename. The settings gear MUST be the last control and MUST sit at the right edge of that row.
+From the left, the toolbar MUST show Search, the filter icon, List, Side by side, Tabs, Live, Jump, -1s, -10f, -1f, +1f, +10f, and +1s. The toolbar MUST NOT show Select all, Clear selection, a name field, Interval, or Rename. The settings gear MUST be the last control and MUST sit at the right edge of that row.
 
 #### Scenario: The gear sits at the right edge
 - **WHEN** the cue list is open
@@ -32,18 +32,22 @@ From the left, the toolbar MUST show Search, the filter icon, List, Side by side
 - **WHEN** the cue list is open
 - **THEN** the toolbar does not show a name field, Interval, or Rename
 
+#### Scenario: Jump follows Live
+- **WHEN** the cue list is open
+- **THEN** Jump is immediately after Live
+
 #### Scenario: Transport follows Jump
 - **WHEN** the cue list is open
-- **THEN** -1f is immediately after Jump
+- **THEN** -1s is immediately after Jump
 
 ## ADDED Requirements
 
 ### Requirement: The toolbar shows six transport buttons
-The toolbar MUST show six buttons labeled -1f, +1f, -10f, +10f, -1s, and +1s, in that order, immediately after Jump.
+The toolbar MUST show six buttons labeled -1s, -10f, -1f, +1f, +10f, and +1s, in that order, immediately after Jump.
 
 #### Scenario: The labels are the deltas
 - **WHEN** the cue list is open
-- **THEN** the transport buttons read -1f, +1f, -10f, +10f, -1s, and +1s, in that order
+- **THEN** the transport buttons read -1s, -10f, -1f, +1f, +10f, and +1s, in that order
 
 ### Requirement: A transport button shifts every selected cue
 Activating a transport button MUST add its delta to every cue selected in the list and MUST leave every other cue at its time. The cue item and its marker MUST move to the new time. The marker id and the marker name MUST stay unchanged. The selection and the play position MUST stay. The undo MUST be one TCM Time block. With no cue selected, every cue MUST stay at its time.

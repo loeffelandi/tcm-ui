@@ -2,6 +2,7 @@
 -- This module keeps no state of its own.
 
 local editing = require("cue_window.editing")
+local menus = require("cue_window.menus")
 local window_state = require("cue_window.state")
 
 local function layout_button(ui, id, label, kind)
@@ -122,6 +123,27 @@ local function toolbar_split(ui)
 	ui.reaper.ImGui_SameLine(ui.ctx)
 end
 
+local function transport_nudge(ui, frames, seconds)
+	local ids = menus.selected_ids(ui, ui.list_rows)
+	if #ids < 1 then
+		return
+	end
+	local by_id = {}
+	for _, row in ipairs(ui.list_rows or {}) do
+		if row.marker_id ~= nil then
+			by_id[row.marker_id] = row
+		end
+	end
+	local delta = ui.view.nudge_delta(frames, seconds, ui.host.frame_rate())
+	ui.commit("TCM Time", function()
+		for _, id in ipairs(ids) do
+			local row = by_id[id]
+			local time = tonumber(row and row.time) or 0
+			window_state.note_unlinked(ui.state, ui.host.apply_cue_time(id, time + delta))
+		end
+	end)
+end
+
 local function place_at_right(ui, width)
 	ui.reaper.ImGui_SameLine(ui.ctx)
 	local avail = ui.reaper.ImGui_GetContentRegionAvail(ui.ctx)
@@ -177,7 +199,7 @@ local function right_tools(ui)
 			spacing = gap
 		end
 	end
-	local clashes = ui.view.time_clashes(ui.host.list_cue_rows(), ui.host.frame_rate())
+	local clashes = ui.clashes or ui.view.time_clashes(ui.host.list_cue_rows(), ui.host.frame_rate(), ui.host.project_state(), ui.state.live)
 	local width = 22 + spacing + 12 + spacing + 22
 	if #clashes > 0 then
 		width = width + 22 + spacing
@@ -219,6 +241,23 @@ local function draw(ui)
 	toolbar_split(ui)
 	live_button(ui)
 	jump_button(ui)
+	toolbar_split(ui)
+	local steps = {
+		{ "-1s", 0, -1 },
+		{ "-10f", -10, 0 },
+		{ "-1f", -1, 0 },
+		{ "+1f", 1, 0 },
+		{ "+10f", 10, 0 },
+		{ "+1s", 0, 1 },
+	}
+	for index, step in ipairs(steps) do
+		if index > 1 then
+			ui.reaper.ImGui_SameLine(ui.ctx)
+		end
+		if ui.reaper.ImGui_Button(ui.ctx, step[1]) then
+			transport_nudge(ui, step[2], step[3])
+		end
+	end
 	right_tools(ui)
 	local state = ui.state
 	local view_key = table.concat({

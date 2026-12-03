@@ -22,9 +22,11 @@ The cue list toolbar draws Search, the filter, three layout icons, Live, and Jum
 
 ### One group after Jump
 
-Draw `toolbar_split`, then the six buttons, immediately after `jump_button` and before `right_tools`. The labels are the button text: `-1f`, `+1f`, `-10f`, `+10f`, `-1s`, `+1s`. Use `ImGui_Button`, so the label is visible. The draw loop then has three `toolbar_split` calls, and the test count changes from 2 to 3.
+Draw `toolbar_split`, then the six buttons, immediately after `jump_button` and before `right_tools`. The labels are the button text: `-1s`, `-10f`, `-1f`, `+1f`, `+10f`, `+1s`. Use `ImGui_Button`, so the label is visible. The draw loop then has three `toolbar_split` calls, and the test count changes from 2 to 3.
 
-Rejected: placing the six buttons in the Live group. The mode switches and the deltas would be one run of controls, and the line the spec asks for between Jump and `-1f` would be missing.
+Rejected: pairing each minus with its plus (`-1f` `+1f`, then `-10f` `+10f`). The row runs from the largest step back to the largest step forward, so the small steps sit in the middle.
+
+Rejected: placing the six buttons in the Live group. The mode switches and the deltas would be one run of controls, and the line the spec asks for between Jump and `-1s` would be missing.
 
 Rejected: an icon button whose word is painted beside a symbol. The delta is the whole label.
 
