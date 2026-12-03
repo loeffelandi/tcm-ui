@@ -258,6 +258,152 @@ local function time_from_delta(cues, marker_id, text, mode)
 	return (other.time or 0) + delta
 end
 
+local function executor_label(folder, subtrack)
+	local name = folder or ""
+	if (subtrack or "") ~= "" then
+		return name .. "/" .. subtrack
+	end
+	return name
+end
+
+local function color_menu(folder, subtrack)
+	local name = folder or ""
+	if name == "" then
+		return {}
+	end
+	local names = { name }
+	if (subtrack or "") ~= "" then
+		names[#names + 1] = subtrack
+	end
+	return names
+end
+
+local function color_set(color)
+	return type(color) == "number" and color ~= 0
+end
+
+local function gradient_band(width)
+	local span = tonumber(width) or 0
+	local band = span / 4
+	local left = (span - band) / 2
+	return left, left + band
+end
+
+local function executor_fill(executor_color, track_color, subtrack)
+	local executor_set = color_set(executor_color)
+	local track_set = color_set(track_color)
+	if (subtrack or "") == "" then
+		if executor_set then
+			return "executor"
+		end
+		if track_set then
+			return "track"
+		end
+		return "none"
+	end
+	if executor_set and track_set then
+		return "split"
+	end
+	if executor_set then
+		return "executor"
+	end
+	if track_set then
+		return "track"
+	end
+	return "none"
+end
+
+local function apply_click(rows, selected, anchor, marker_id, gesture)
+	if gesture == "command" then
+		local copy = {}
+		for id, on in pairs(selected or {}) do
+			if on then
+				copy[id] = true
+			end
+		end
+		if copy[marker_id] then
+			copy[marker_id] = nil
+		else
+			copy[marker_id] = true
+		end
+		return copy, anchor
+	end
+	if gesture == "shift" and anchor ~= nil then
+		local first, last
+		for index, row in ipairs(rows or {}) do
+			if row.marker_id == anchor then
+				first = index
+			end
+			if row.marker_id == marker_id then
+				last = index
+			end
+		end
+		if first and last then
+			if first > last then
+				first, last = last, first
+			end
+			local copy = {}
+			for index = first, last do
+				local id = rows[index].marker_id
+				if id then
+					copy[id] = true
+				end
+			end
+			return copy, anchor
+		end
+	end
+	return { [marker_id] = true }, marker_id
+end
+
+local function menu_targets(rows, selected, marker_id)
+	if not (selected and selected[marker_id]) then
+		return { marker_id }
+	end
+	local ids = {}
+	for _, row in ipairs(rows or {}) do
+		if row.marker_id and selected[row.marker_id] then
+			ids[#ids + 1] = row.marker_id
+		end
+	end
+	if #ids < 2 then
+		return { marker_id }
+	end
+	return ids
+end
+
+local function row_tint(column, cue_color)
+	if column == "Executor" then
+		return false
+	end
+	return type(cue_color) == "number" and cue_color ~= 0
+end
+
+local function insert_time(rows, marker_id, place)
+	local index, time
+	for at, row in ipairs(rows or {}) do
+		if row.marker_id == marker_id then
+			index = at
+			time = tonumber(row.time) or 0
+			break
+		end
+	end
+	if not index then
+		return nil
+	end
+	if place == "above" then
+		local prev = index > 1 and tonumber(rows[index - 1].time) or nil
+		if prev ~= nil and prev < time then
+			return prev + (time - prev) / 2
+		end
+		return math.max(0, time - 1)
+	end
+	local nxt = rows[index + 1] and tonumber(rows[index + 1].time) or nil
+	if nxt ~= nil and nxt > time then
+		return time + (nxt - time) / 2
+	end
+	return time + 1
+end
+
 local function folder_of(rows, marker_id)
 	for _, row in ipairs(rows or {}) do
 		if row.marker_id == marker_id then
@@ -279,6 +425,14 @@ return {
 	folders = folders,
 	for_folder = for_folder,
 	folder_of = folder_of,
+	executor_label = executor_label,
+	executor_fill = executor_fill,
+	gradient_band = gradient_band,
+	apply_click = apply_click,
+	menu_targets = menu_targets,
+	row_tint = row_tint,
+	insert_time = insert_time,
+	color_menu = color_menu,
 	gap_text = gap_text,
 	delta_text = delta_text,
 	time_from_delta = time_from_delta,

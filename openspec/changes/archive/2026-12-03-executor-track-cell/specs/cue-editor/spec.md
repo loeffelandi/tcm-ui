@@ -1,5 +1,22 @@
 # Spec Delta
 
+## MODIFIED Requirements
+
+### Requirement: The list shows and sets the colors
+The Color column MUST show only that cue's own color and MUST be empty when the cue has none. The Executor column MUST show the executor color and the child track color by the split rule. The user MUST be able to set the cue color from the Color column and the executor color from the Executor column. Setting a color MUST NOT rewrite the marker name.
+
+#### Scenario: Set a cue color
+- **WHEN** the user sets a cue's own color to red
+- **THEN** the Color column shows red for that cue and the marker name is unchanged
+
+#### Scenario: An empty cue color stays empty
+- **WHEN** a cue has no color of its own and its executor is green
+- **THEN** the Color column is empty and the Executor cell shows that green
+
+#### Scenario: The executor column sets the track color
+- **WHEN** the user sets the Executor column of Main to blue
+- **THEN** the Main folder track color is blue and the marker names stay unchanged
+
 ## ADDED Requirements
 
 ### Requirement: The executor column names the track

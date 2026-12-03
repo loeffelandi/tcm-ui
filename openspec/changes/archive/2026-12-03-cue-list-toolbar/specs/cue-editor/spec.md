@@ -64,19 +64,34 @@ Search, List, Side by side, and Tabs MUST each show a line icon and no label. Ho
 - **THEN** its icon uses the loaded theme's selection text on the selected-list fill
 
 ### Requirement: Labeled cue list controls stay readable
-Live MUST be a button labeled Live, with no checkbox and no separate icon, and MUST look armed while live mode is on. Activating it MUST toggle live mode. Rename MUST show the word Rename and no icon.
+Live MUST be a button labeled Live with an icon beside the word and no checkbox, and MUST look armed while live mode is on. Activating it MUST toggle live mode. Rename MUST show an icon beside the word Rename. The icon MUST NOT cover the word.
 
 #### Scenario: Live keeps its label
 - **WHEN** the cue list is open and live mode is off
-- **THEN** the live control shows the word Live, shows no checkbox, and is not armed
+- **THEN** the live control shows an icon and the word Live, shows no checkbox, and is not armed
 
 #### Scenario: Live is the switch
 - **WHEN** the user activates the Live control
 - **THEN** live mode turns on and the control looks armed
 
-#### Scenario: Rename has no icon
+#### Scenario: Rename keeps its word clear of the icon
 - **WHEN** the cue list is open
-- **THEN** the Rename control shows the word Rename and no icon
+- **THEN** the Rename control shows an icon and the word Rename, and the icon does not cover the word
+
+### Requirement: The toolbar groups its controls
+The toolbar MUST separate four groups with a vertical line: search with the filter, the layout icons, Live, and the name field with Interval and Rename.
+
+#### Scenario: A line follows the filter
+- **WHEN** the cue list is open
+- **THEN** a vertical line sits between the filter and List
+
+#### Scenario: A line follows the layout
+- **WHEN** the cue list is open
+- **THEN** a vertical line sits between Tabs and Live
+
+#### Scenario: A line follows Live
+- **WHEN** the cue list is open
+- **THEN** a vertical line sits between Live and the name field
 
 ### Requirement: A partial selection shows a mixed mark
 The header checkbox MUST be checked only when every cue in that table is selected, unchecked when none of them are selected, and mixed when some are selected and others are not.

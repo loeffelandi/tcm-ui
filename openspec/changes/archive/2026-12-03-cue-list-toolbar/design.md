@@ -32,7 +32,7 @@ The choice that was rejected is one global select-all that still lives on the to
 
 ### Live and Rename are plain buttons
 
-Live uses the same armed colors as the layout buttons: selection fill and selection text while live mode is on, theme text while off. It has no checkbox and no icon. Rename is a normal button labeled Rename. The icon painted over that label, and the icon beside the name field, both go.
+Live uses the same armed colors as the layout buttons: selection fill and selection text while live mode is on, theme text while off. It has no checkbox. Live and Rename each draw a line icon, then a gap, then the word, inside a button wide enough for both. A vertical line separates search and filter, the layout icons, Live, and the rename fields.
 
 ### The gear uses the remaining width
 

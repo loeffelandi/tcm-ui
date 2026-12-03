@@ -201,6 +201,14 @@ local function native_color(value)
 	return color
 end
 
+local function custom_color(value)
+	local color = native_color(value)
+	if color < 16777216 then
+		return 0
+	end
+	return color
+end
+
 local function store_color(color)
 	color = native_color(color)
 	if color == 0 then
@@ -335,9 +343,10 @@ local function scan_project()
 		end
 		if role then
 			if role.subtrack == "" then
-				folder_color[role.folder] = native_color(reaper.GetMediaTrackInfo_Value(row.track, "I_CUSTOMCOLOR"))
+				folder_color[role.folder] = custom_color(reaper.GetMediaTrackInfo_Value(row.track, "I_CUSTOMCOLOR"))
 			end
 			local executor_color = folder_color[role.folder] or 0
+			local track_color = custom_color(reaper.GetMediaTrackInfo_Value(row.track, "I_CUSTOMCOLOR"))
 			for _, pending_item in ipairs(pending) do
 				local fields = pending_item.fields
 				local key = item_guid(pending_item.item)
@@ -353,8 +362,9 @@ local function scan_project()
 					cue_command = fields.cue_command,
 					fade = fields.fade,
 					delay = fields.delay,
-					cue_color = native_color(reaper.GetMediaItemInfo_Value(pending_item.item, "I_CUSTOMCOLOR")),
+					cue_color = custom_color(reaper.GetMediaItemInfo_Value(pending_item.item, "I_CUSTOMCOLOR")),
 					executor_color = executor_color,
+					track_color = track_color,
 				}
 				items_by_key[key] = pending_item.item
 			end
@@ -791,7 +801,7 @@ local function new()
 			for _, folder in ipairs(capture().folders) do
 				if folder.name == context.folder then
 					local track = reaper.GetTrack(0, folder.index)
-					executor_color = native_color(reaper.GetMediaTrackInfo_Value(track, "I_CUSTOMCOLOR"))
+					executor_color = custom_color(reaper.GetMediaTrackInfo_Value(track, "I_CUSTOMCOLOR"))
 				end
 			end
 		end
@@ -902,6 +912,28 @@ local function new()
 		return true
 	end
 
+	function host.set_child_track_color(folder_name, child_name, color)
+		if folder_name == "" or child_name == "" then
+			return false
+		end
+		local track = nil
+		for _, folder in ipairs(capture().folders) do
+			if folder.name == folder_name then
+				for _, child in ipairs(folder.children or {}) do
+					if child.name == child_name then
+						track = reaper.GetTrack(0, child.index)
+					end
+				end
+			end
+		end
+		if not track then
+			return false
+		end
+		reaper.SetMediaTrackInfo_Value(track, "I_CUSTOMCOLOR", store_color(color))
+		invalidate()
+		return true
+	end
+
 	function host.selected_track_color()
 		local context = host.track_context()
 		if not context then
@@ -918,7 +950,7 @@ local function new()
 		if not track then
 			return 0
 		end
-		return native_color(reaper.GetMediaTrackInfo_Value(track, "I_CUSTOMCOLOR"))
+		return custom_color(reaper.GetMediaTrackInfo_Value(track, "I_CUSTOMCOLOR"))
 	end
 
 	function host.set_selected_track_color(color)
@@ -935,6 +967,68 @@ local function new()
 		end
 		reaper.SetMediaTrackInfo_Value(track, "I_CUSTOMCOLOR", store_color(color))
 		invalidate()
+		return true
+	end
+
+	function host.insert_cue_at(marker_id, time)
+		local cue, item = cue_by_marker(marker_id)
+		if not cue or not item or time == nil then
+			return nil
+		end
+		local track = reaper.GetMediaItem_Track(item)
+		if not track then
+			return nil
+		end
+		local track_index
+		for index = 0, reaper.CountTracks(0) - 1 do
+			if reaper.GetTrack(0, index) == track then
+				track_index = index
+				break
+			end
+		end
+		if track_index == nil then
+			return nil
+		end
+		local name = track_name(track)
+		if name == "" then
+			name = cue.folder ~= "" and cue.folder or "Track"
+		end
+		local planned = editor.plan_new({ name = name, folder = cue.folder or "" }, time, host.syntax())
+		if not planned then
+			return nil
+		end
+		local created = host.add_marker(planned.time, planned.marker_name, colors.shown(0, cue.executor_color or 0))
+		host.add_cue_item(track_index, planned.time, {
+			take_name = "",
+			command = planned.fields.command,
+			cue_number = planned.fields.cue_number,
+			cue_name = planned.fields.cue_name,
+			cue_command = planned.fields.cue_command,
+			fade = planned.fields.fade,
+			delay = planned.fields.delay,
+			marker_id = created,
+		})
+		if reaper.UpdateArrange then
+			reaper.UpdateArrange()
+		end
+		return created
+	end
+
+	function host.delete_cue(marker_id)
+		local _, item = cue_by_marker(marker_id)
+		if item then
+			local track = reaper.GetMediaItem_Track(item)
+			if track then
+				reaper.DeleteTrackMediaItem(track, item)
+			end
+		end
+		if marker_id ~= nil then
+			reaper.DeleteProjectMarker(0, marker_id, false)
+		end
+		invalidate()
+		if reaper.UpdateArrange then
+			reaper.UpdateArrange()
+		end
 		return true
 	end
 

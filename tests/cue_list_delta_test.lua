@@ -47,6 +47,9 @@ end
 if not cues_script:find("Seconds after the previous cue", 1, true) or not cues_script:find("Seconds before the next cue", 1, true) then
 	fail("delta heading does not state the direction")
 end
+if not cues_script:find("ImGui_TableHeader(ctx, delta_label)\n\tif reaper.ImGui_IsItemClicked(ctx) then", 1, true) then
+	fail("delta heading click is not read")
+end
 if not cues_script:find('view.delta_text(all_rows, marker_id, position, live, delta_mode)', 1, true) or not cues_script:find('cell(marker_id, "delta", delta_value', 1, true) then
 	fail("delta cell does not count down")
 end

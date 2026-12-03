@@ -44,28 +44,37 @@ local host = require("reaper_host").new()
 local ctx = reaper.ImGui_CreateContext("TCM-Track-Color")
 local current = host.selected_track_color()
 
-local function imgui_color(native)
+-- ColorEdit3 is 0xXXRRGGBB.
+local function edit_color(native)
 	if not native or native == 0 then
-		return 0x000000FF
+		return 0
 	end
-	local rgb = native % 16777216
-	local red = rgb % 256
-	local green = math.floor(rgb / 256) % 256
-	local blue = math.floor(rgb / 65536) % 256
-	return ((red * 256 + green) * 256 + blue) * 256 + 255
+	local color = native
+	if color < 0 then
+		color = color + 4294967296
+	end
+	local red, green, blue = reaper.ColorFromNative(color)
+	return (red * 256 + green) * 256 + blue
 end
 
 local function native_from_imgui(color)
-	local red = math.floor(color / 16777216) % 256
-	local green = math.floor(color / 65536) % 256
-	local blue = math.floor(color / 256) % 256
-	return red + green * 256 + blue * 65536 + 16777216
+	local red = math.floor(color / 65536) % 256
+	local green = math.floor(color / 256) % 256
+	local blue = math.floor(color) % 256
+	local native = math.floor(reaper.ColorToNative(red, green, blue))
+	if native < 0 then
+		native = native + 4294967296
+	end
+	if native < 16777216 then
+		native = native + 16777216
+	end
+	return native
 end
 
 local function loop()
 	local visible, open = reaper.ImGui_Begin(ctx, "TCM Track color", true)
 	if visible then
-		local changed, picked = reaper.ImGui_ColorEdit3(ctx, "Track", imgui_color(current))
+		local changed, picked = reaper.ImGui_ColorEdit3(ctx, "Track", edit_color(current))
 		if changed then
 			reaper.Undo_BeginBlock()
 			host.set_selected_track_color(native_from_imgui(picked))
