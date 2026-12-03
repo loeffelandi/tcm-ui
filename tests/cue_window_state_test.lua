@@ -1,4 +1,5 @@
 local window_state = require("cue_window.state")
+local editing = require("cue_window.editing")
 
 local harness = require("harness")
 local eq = harness.eq
@@ -65,5 +66,11 @@ host.apply_cue_fields = function()
 end
 window_state.apply_patch(state, rows, 4, { command = "Off" }, commit, host)
 eq(state.notice, "The marker is missing.", "a bare unlinked refusal uses the marker message")
+
+eq(editing.opens_on_click("click", true, false), true, "a second click edits the field")
+eq(editing.opens_on_click("click", false, false), false, "the first click only selects")
+eq(editing.opens_on_click("click", false, true), true, "a double-click edits the field")
+eq(editing.opens_on_click("shift", true, true), false, "shift-click does not edit")
+eq(editing.opens_on_click("command", true, false), false, "command-click does not edit")
 
 harness.ok()

@@ -104,5 +104,8 @@ end
 if not cues_body:find("theme.push(ui)", 1, true) or not cues_body:find("theme.pop(ui)", 1, true) then
 	fail("the entry does not push and pop the theme")
 end
+if cues_body:find("window_open = visible", 1, true) or not cues_body:find("window_open = true", 1, true) then
+	fail("a collapsed window skips End")
+end
 
 harness.ok()

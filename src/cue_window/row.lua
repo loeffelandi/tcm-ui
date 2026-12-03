@@ -24,6 +24,9 @@ local function draw(ui, row, scope)
 			id_text = tostring(marker_id)
 		end
 		editing.install(ui, row, scope, marker_id, id_text)
+		if ui.reaper.ImGui_PushID then
+			ui.reaper.ImGui_PushID(ui.ctx, id_text)
+		end
 		ui.reaper.ImGui_TableNextRow(ui.ctx)
 		local playhead = ui.roles.playhead or ui.roles.marked
 		if ui.state.selected[marker_id] and ui.roles.selection and ui.reaper.ImGui_TableSetBgColor and ui.reaper.ImGui_TableBgTarget_RowBg0 then
@@ -54,6 +57,9 @@ local function draw(ui, row, scope)
 			end
 			ui.edits.open(time_token, time_label, ui.field_apply[time_token])
 			local time_changed, time_text = editing.cell(ui, marker_id, "time", time_label, -1)
+			if ui.edit_field[time_token] == "focus" then
+				ui.active[time_token] = true
+			end
 			if ui.active[time_token] then
 				ui.edit_field[time_token] = true
 			elseif ui.edit_field[time_token] == true and ui.state.edits_allowed then
@@ -111,6 +117,9 @@ local function draw(ui, row, scope)
 			end
 			ui.edits.open(delta_token, delta_value or "", ui.field_apply[delta_token])
 			local delta_changed, delta_text = editing.cell(ui, marker_id, "delta", delta_value, -1)
+			if ui.edit_field[delta_token] == "focus" then
+				ui.active[delta_token] = true
+			end
 			if ui.active[delta_token] then
 				ui.edit_field[delta_token] = true
 			elseif ui.edit_field[delta_token] == true and ui.state.edits_allowed then
@@ -173,9 +182,23 @@ local function draw(ui, row, scope)
 				local _, min_y = ui.reaper.ImGui_GetItemRectMin(ui.ctx)
 				local max_x, max_y = ui.reaper.ImGui_GetItemRectMax(ui.ctx)
 				ui.theme.paint_icon(ui, "warn", max_x - 16, min_y + 2, ui.theme.icon_idle(ui))
-				if ui.reaper.ImGui_IsMouseHoveringRect(ui.ctx, max_x - 16, min_y, max_x, max_y) then
+				local over_icon = ui.reaper.ImGui_IsMouseHoveringRect(ui.ctx, max_x - 16, min_y, max_x, max_y)
+				if over_icon then
 					local tip = #others > 0 and ui.view.duplicate_tip(row.cue_number, others, scope.rate) or ui.view.missing_tip()
 					ui.reaper.ImGui_SetTooltip(ui.ctx, tip)
+				end
+				local icon_click = over_icon and ui.reaper.ImGui_IsMouseClicked and ui.reaper.ImGui_IsMouseClicked(ui.ctx, 0)
+				if icon_click and not ui.close_edits then
+					local was = ui.state.selected[marker_id] == true
+					local gesture = ui.input.click(ui)
+					local double_click = ui.reaper.ImGui_IsMouseDoubleClicked and ui.reaper.ImGui_IsMouseDoubleClicked(ui.ctx, 0)
+					if not (gesture == "click" and was) then
+						ui.state.selected, ui.state.anchor = ui.view.apply_click(ui.state.active_rows, ui.state.selected, ui.state.anchor, marker_id, gesture)
+					end
+					ui.close_edits = true
+					if editing.opens_on_click(gesture, was, double_click) then
+						ui.open_edit = tostring(marker_id) .. "cue_number"
+					end
 				end
 			end
 		end
@@ -249,6 +272,9 @@ local function draw(ui, row, scope)
 		end
 		if past_tint then
 			ui.reaper.ImGui_PopStyleColor(ui.ctx)
+		end
+		if ui.reaper.ImGui_PopID then
+			ui.reaper.ImGui_PopID(ui.ctx)
 		end
 	end
 end

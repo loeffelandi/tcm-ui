@@ -106,6 +106,9 @@ local function executor_cell(ui, row, track_only)
 		ui.reaper.ImGui_PushStyleVar(ui.ctx, ui.reaper.ImGui_StyleVar_SelectableTextAlign(), 0.5, 0.5)
 		centered = true
 	end
+	if ui.reaper.ImGui_SetNextItemAllowOverlap then
+		ui.reaper.ImGui_SetNextItemAllowOverlap(ui.ctx)
+	end
 	if ui.reaper.ImGui_Selectable(ui.ctx, shown, false, 0, width, height) and folder ~= "" and ui.input.plain(ui) then
 		ui.state.cell_menu = { folder = folder, subtrack = subtrack, marker_id = row.marker_id }
 		ui.reaper.ImGui_OpenPopup(ui.ctx, "exec-cell")

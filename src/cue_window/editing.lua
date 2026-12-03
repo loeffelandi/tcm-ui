@@ -113,6 +113,7 @@ end
 
 local watch
 local show_text
+local opens_on_click
 local function cell(ui, marker_id, key, value, width, kind)
 	local token = tostring(marker_id) .. key
 	local was_active = ui.active[token] == true
@@ -192,6 +193,9 @@ local function field_cell(ui, marker_id, key, value, hit, kind)
 		ui.reaper.ImGui_SetKeyboardFocusHere(ui.ctx)
 	end
 	local changed, text = cell(ui, marker_id, key, value, -1, kind)
+	if ui.edit_field[token] == "focus" then
+		ui.active[token] = true
+	end
 	watch(ui, marker_id, token)
 	if ui.active[token] then
 		ui.edit_field[token] = true
@@ -282,7 +286,12 @@ function watch(ui, marker_id, edit_token)
 	if not marker_id or not ui.reaper.ImGui_IsItemClicked then
 		return
 	end
-	if ui.reaper.ImGui_IsItemClicked(ui.ctx, 0) and not (edit_token and ui.active[edit_token]) then
+	local clicked = ui.reaper.ImGui_IsItemClicked(ui.ctx, 0)
+	local double_click = ui.reaper.ImGui_IsMouseDoubleClicked and ui.reaper.ImGui_IsMouseDoubleClicked(ui.ctx, 0)
+	if not clicked and double_click and ui.reaper.ImGui_IsItemHovered and ui.reaper.ImGui_IsItemHovered(ui.ctx) then
+		clicked = true
+	end
+	if clicked and not (edit_token and ui.active[edit_token]) then
 		local was = ui.state.selected[marker_id] == true
 		local gesture = ui.input.click(ui)
 		if ui.state.jump then
@@ -298,7 +307,7 @@ function watch(ui, marker_id, edit_token)
 		end
 		ui.close_edits = true
 		ui.open_edit = nil
-		if ui.state.edits_allowed and gesture == "click" and was and edit_token then
+		if ui.state.edits_allowed and edit_token and opens_on_click(gesture, was, double_click) then
 			ui.state.anchor = marker_id
 			if tostring(edit_token):sub(-7) == "command" then
 				ui.state.command_open = marker_id
@@ -316,11 +325,18 @@ function watch(ui, marker_id, edit_token)
 end
 
 function show_text(ui, marker_id, label, token, keep)
-	local shown = ((label ~= nil and label ~= "") and label or " ") .. "##pick" .. token
+	local shown = ((label ~= nil and label ~= "") and label or " ") .. "###pick" .. token
 	local width = ui.reaper.ImGui_GetContentRegionAvail(ui.ctx)
 	local height = ui.reaper.ImGui_GetFrameHeight and ui.reaper.ImGui_GetFrameHeight(ui.ctx) or 0
 	local marked = ui.state.selected[marker_id] == true and not keep
+	if ui.reaper.ImGui_SetNextItemAllowOverlap then
+		ui.reaper.ImGui_SetNextItemAllowOverlap(ui.ctx)
+	end
 	ui.reaper.ImGui_Selectable(ui.ctx, shown, marked, 0, width, height)
+end
+
+function opens_on_click(gesture, was_selected, double_click)
+	return gesture == "click" and (was_selected == true or double_click == true)
 end
 
 
@@ -334,6 +350,7 @@ return {
 	watch = watch,
 	show_text = show_text,
 	draw_highlight = draw_highlight,
+	opens_on_click = opens_on_click,
 	install = install,
 	TIME_FORM = TIME_FORM,
 	DELTA_FORM = DELTA_FORM,

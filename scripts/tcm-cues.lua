@@ -154,9 +154,10 @@ local function loop()
 		window_flags = reaper.ImGui_WindowFlags_NoNavInputs()
 	end
 	local visible, open = reaper.ImGui_Begin(ctx, "TCM Cues", true, window_flags)
-	-- Begin returns true only while the window is expanded. This ReaImGui
-	-- already closes a collapsed frame, so End runs only for that true return.
-	window_open = visible == true
+	-- Begin pushes the window even when it returns false. False only means the
+	-- body is skipped because the window is collapsed or clipped. End must
+	-- still pop that push, or the next frame cannot expand the window.
+	window_open = true
 	if visible then
 		if ui_font then
 			reaper.ImGui_PushFont(ctx, ui_font, 16)
