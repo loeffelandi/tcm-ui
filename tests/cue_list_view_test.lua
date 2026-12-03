@@ -209,6 +209,12 @@ end
 if cues_script:find('icon_button("Select all"', 1, true) or cues_script:find('icon_button("Clear selection"', 1, true) then
 	fail("select all still sits on the toolbar")
 end
+if not cues_script:find("Mod_Super() | reaper.ImGui_Key_Backspace()", 1, true) or not cues_script:find("confirm_delete(selected_ids(list_rows))", 1, true) then
+	fail("command backspace does not delete the selection")
+end
+if not cues_script:find("SetNextFrameWantCaptureKeyboard", 1, true) or not cues_script:find("ConfigFlags_NavEnableKeyboard", 1, true) or not cues_script:find("WindowFlags_NoNavInputs", 1, true) or not cues_script:find("CF_SendActionShortcut", 1, true) then
+	fail("cue window keeps REAPER shortcuts")
+end
 if not cues_script:find('icon_button("Live", "live", live, true, false)', 1, true) then
 	fail("live has no icon beside its word")
 end

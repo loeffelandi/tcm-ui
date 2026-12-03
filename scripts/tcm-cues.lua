@@ -47,6 +47,36 @@ local frames = require("project_frame_rate")
 local chrome = require("theme_chrome")
 local guarded
 local ctx = reaper.ImGui_CreateContext("TCM-Cues")
+local hold_keys = false
+local menu_keys = false
+local steal_keys = false
+local block_shortcuts = false
+if reaper.ImGui_SetConfigVar and reaper.ImGui_ConfigVar_NavCaptureKeyboard then
+	reaper.ImGui_SetConfigVar(ctx, reaper.ImGui_ConfigVar_NavCaptureKeyboard(), 0)
+end
+
+local function keyboard_scope(capture, navigate)
+	if reaper.ImGui_GetConfigVar and reaper.ImGui_SetConfigVar and reaper.ImGui_ConfigVar_Flags and reaper.ImGui_ConfigFlags_NavEnableKeyboard then
+		local flags = math.floor(reaper.ImGui_GetConfigVar(ctx, reaper.ImGui_ConfigVar_Flags()))
+		local nav = reaper.ImGui_ConfigFlags_NavEnableKeyboard()
+		if navigate then
+			flags = flags | nav
+		else
+			flags = flags & ~nav
+		end
+		reaper.ImGui_SetConfigVar(ctx, reaper.ImGui_ConfigVar_Flags(), flags)
+	end
+	if reaper.ImGui_SetNextFrameWantCaptureKeyboard then
+		reaper.ImGui_SetNextFrameWantCaptureKeyboard(ctx, capture and true or false)
+	end
+end
+
+local function mark_popup(open)
+	if open then
+		block_shortcuts = true
+	end
+	return open
+end
 local ui_font = reaper.ImGui_CreateFont("sans-serif")
 if ui_font then
 	reaper.ImGui_Attach(ctx, ui_font)
@@ -125,6 +155,101 @@ local function key_mod(mod)
 		return false
 	end
 	return (reaper.ImGui_GetKeyMods(ctx) & mod()) ~= 0
+end
+
+local shortcut_keys
+
+local function main_shortcut_keys()
+	if shortcut_keys then
+		return shortcut_keys
+	end
+	shortcut_keys = {}
+	local function add(name, vk)
+		local fn = reaper[name]
+		if fn then
+			shortcut_keys[#shortcut_keys + 1] = { fn(), vk }
+		end
+	end
+	add("ImGui_Key_Space", 0x20)
+	add("ImGui_Key_Enter", 0x0D)
+	add("ImGui_Key_Escape", 0x1B)
+	add("ImGui_Key_Tab", 0x09)
+	add("ImGui_Key_Backspace", 0x08)
+	add("ImGui_Key_Delete", 0x2E)
+	add("ImGui_Key_Insert", 0x2D)
+	add("ImGui_Key_LeftArrow", 0x25)
+	add("ImGui_Key_UpArrow", 0x26)
+	add("ImGui_Key_RightArrow", 0x27)
+	add("ImGui_Key_DownArrow", 0x28)
+	add("ImGui_Key_PageUp", 0x21)
+	add("ImGui_Key_PageDown", 0x22)
+	add("ImGui_Key_Home", 0x24)
+	add("ImGui_Key_End", 0x23)
+	add("ImGui_Key_Apostrophe", 0xDE)
+	add("ImGui_Key_Comma", 0xBC)
+	add("ImGui_Key_Minus", 0xBD)
+	add("ImGui_Key_Period", 0xBE)
+	add("ImGui_Key_Slash", 0xBF)
+	add("ImGui_Key_Semicolon", 0xBA)
+	add("ImGui_Key_Equal", 0xBB)
+	add("ImGui_Key_LeftBracket", 0xDB)
+	add("ImGui_Key_Backslash", 0xDC)
+	add("ImGui_Key_RightBracket", 0xDD)
+	add("ImGui_Key_GraveAccent", 0xC0)
+	add("ImGui_Key_KeypadEnter", 0x0D | 0x8000)
+	add("ImGui_Key_KeypadDecimal", 0x6E)
+	add("ImGui_Key_KeypadDivide", 0x6F)
+	add("ImGui_Key_KeypadMultiply", 0x6A)
+	add("ImGui_Key_KeypadSubtract", 0x6D)
+	add("ImGui_Key_KeypadAdd", 0x6B)
+	for index = 0, 25 do
+		add("ImGui_Key_" .. string.char(65 + index), 0x41 + index)
+	end
+	for index = 0, 9 do
+		add("ImGui_Key_" .. tostring(index), 0x30 + index)
+		add("ImGui_Key_Keypad" .. tostring(index), 0x60 + index)
+	end
+	for index = 1, 12 do
+		add("ImGui_Key_F" .. tostring(index), 0x6F + index)
+	end
+	return shortcut_keys
+end
+
+local function shortcut_modifiers()
+	local mods = 0
+	if key_mod(reaper.ImGui_Mod_Shift) then
+		mods = mods | 8
+	end
+	if key_mod(reaper.ImGui_Mod_Alt) then
+		mods = mods | 16
+	end
+	local osname = reaper.GetOS and reaper.GetOS() or ""
+	if osname:find("OSX", 1, true) or osname:find("macOS", 1, true) then
+		if key_mod(reaper.ImGui_Mod_Super) then
+			mods = mods | 4
+		end
+	else
+		if key_mod(reaper.ImGui_Mod_Ctrl) then
+			mods = mods | 4
+		end
+		if key_mod(reaper.ImGui_Mod_Super) then
+			mods = mods | 32
+		end
+	end
+	return mods
+end
+
+local function forward_main_shortcuts()
+	if not reaper.CF_SendActionShortcut or not reaper.ImGui_IsKeyPressed or not reaper.GetMainHwnd then
+		return
+	end
+	local mods = shortcut_modifiers()
+	local main = reaper.GetMainHwnd()
+	for _, key in ipairs(main_shortcut_keys()) do
+		if reaper.ImGui_IsKeyPressed(ctx, key[1], false) then
+			reaper.CF_SendActionShortcut(main, 0, key[2], mods)
+		end
+	end
 end
 
 local function click_gesture()
@@ -508,7 +633,7 @@ local function executor_popup(folder, color)
 		return
 	end
 	local popup = "exec" .. folder
-	if reaper.ImGui_BeginPopup(ctx, popup) then
+	if mark_popup(reaper.ImGui_BeginPopup(ctx, popup)) then
 		local changed, picked = reaper.ImGui_ColorEdit3(ctx, "Executor##" .. popup, edit_color(color ~= 0 and color or 0))
 		if changed then
 			begin_color_undo(popup)
@@ -553,7 +678,7 @@ end
 
 local function executor_cell_menu(row)
 	local popup = "exec-cell"
-	if reaper.ImGui_BeginPopup(ctx, popup) then
+	if mark_popup(reaper.ImGui_BeginPopup(ctx, popup)) then
 		local folder = row.folder or ""
 		local subtrack = row.subtrack or ""
 		local names = view.color_menu(folder, subtrack)
@@ -711,7 +836,7 @@ local function filter_menu()
 		reaper.ImGui_PushStyleVar(ctx, reaper.ImGui_StyleVar_ItemSpacing(), 8, 0)
 		pushed = pushed + 1
 	end
-	if reaper.ImGui_BeginPopup(ctx, "filters") then
+	if mark_popup(reaper.ImGui_BeginPopup(ctx, "filters")) then
 		if filter_choice("Selected Executor", filter_executor) then
 			filter_executor = not filter_executor
 			filter_track = false
@@ -755,7 +880,7 @@ local function settings_menu()
 	if icon_button("Settings", "gear", false, false, true) then
 		reaper.ImGui_OpenPopup(ctx, "settings")
 	end
-	if reaper.ImGui_BeginPopup(ctx, "settings") then
+	if mark_popup(reaper.ImGui_BeginPopup(ctx, "settings")) then
 		frame_control()
 		syntax_control()
 		reaper.ImGui_EndPopup(ctx)
@@ -1004,7 +1129,7 @@ local function draw_rows(drawn, all_rows, show_executor, position, marked, do_sc
 			local preview = row.command ~= "" and row.command or "—"
 			show_text(marker_id, preview, command_token)
 			watch(marker_id, command_token)
-			if reaper.ImGui_BeginPopup(ctx, "cmd-" .. marker_id) then
+			if mark_popup(reaper.ImGui_BeginPopup(ctx, "cmd-" .. marker_id)) then
 				for _, choice in ipairs(commands) do
 					local label = choice ~= "" and choice or "—"
 					if reaper.ImGui_Selectable(ctx, label .. "##" .. choice .. marker_id, choice == (row.command or "")) then
@@ -1039,6 +1164,58 @@ local function close_modal()
 	if reaper.ImGui_CloseCurrentPopup then
 		reaper.ImGui_CloseCurrentPopup(ctx)
 	end
+end
+
+local function confirm_delete(ids)
+	local count = ids and #ids or 0
+	if count < 1 then
+		return
+	end
+	local question = "Are you sure you want to delete this cue?"
+	if count > 1 then
+		question = "Are you sure you want to delete these " .. count .. " cues?"
+	end
+	local title = count > 1 and "Delete cues" or "Delete cue"
+	if reaper.MB and reaper.MB(question, title, 4) == 6 then
+		commit("TCM Delete", function()
+			for _, id in ipairs(ids) do
+				host.delete_cue(id)
+				selected[id] = nil
+			end
+		end)
+		if anchor and not selected[anchor] then
+			anchor = nil
+		end
+	end
+end
+
+local function selected_ids(rows)
+	local ids = {}
+	for _, row in ipairs(rows or {}) do
+		if row.marker_id and selected[row.marker_id] then
+			ids[#ids + 1] = row.marker_id
+		end
+	end
+	return ids
+end
+
+local function delete_chord()
+	if block_shortcuts or row_menu_open then
+		return false
+	end
+	if reaper.ImGui_IsAnyItemActive and reaper.ImGui_IsAnyItemActive(ctx) then
+		return false
+	end
+	if not reaper.ImGui_IsKeyChordPressed or not reaper.ImGui_Mod_Super or not reaper.ImGui_Key_Backspace then
+		return false
+	end
+	if reaper.ImGui_IsWindowFocused then
+		local flags = reaper.ImGui_FocusedFlags_RootAndChildWindows and reaper.ImGui_FocusedFlags_RootAndChildWindows() or 0
+		if not reaper.ImGui_IsWindowFocused(ctx, flags) then
+			return false
+		end
+	end
+	return reaper.ImGui_IsKeyChordPressed(ctx, reaper.ImGui_Mod_Super() | reaper.ImGui_Key_Backspace())
 end
 
 local function target_rows(all_rows, ids)
@@ -1096,23 +1273,7 @@ function row_menu_body(all_rows)
 		end
 	end
 	if reaper.ImGui_MenuItem(ctx, "Delete", "", false) then
-		local count = #ids
-		local question = "Are you sure you want to delete this cue?"
-		if count > 1 then
-			question = "Are you sure you want to delete these " .. count .. " cues?"
-		end
-		local title = count > 1 and "Delete cues" or "Delete cue"
-		if reaper.MB and reaper.MB(question, title, 4) == 6 then
-			commit("TCM Delete", function()
-				for _, id in ipairs(ids) do
-					host.delete_cue(id)
-					selected[id] = nil
-				end
-			end)
-			if anchor and not selected[anchor] then
-				anchor = nil
-			end
-		end
+		confirm_delete(ids)
 	end
 	if reaper.ImGui_Separator then
 		reaper.ImGui_Separator(ctx)
@@ -1200,11 +1361,17 @@ local function close_frame()
 end
 
 local function loop()
+	keyboard_scope(hold_keys or steal_keys, menu_keys)
+	block_shortcuts = false
 	theme_count = push_theme()
 	reaper.ImGui_SetNextWindowDockID(ctx, 0, reaper.ImGui_Cond_Once())
 	reaper.ImGui_SetNextWindowPos(ctx, 120, 80, reaper.ImGui_Cond_Once())
 	reaper.ImGui_SetNextWindowSize(ctx, 1100, 680, reaper.ImGui_Cond_Once())
-	local visible, open = reaper.ImGui_Begin(ctx, "TCM Cues", true)
+	local window_flags = 0
+	if reaper.ImGui_WindowFlags_NoNavInputs then
+		window_flags = reaper.ImGui_WindowFlags_NoNavInputs()
+	end
+	local visible, open = reaper.ImGui_Begin(ctx, "TCM Cues", true, window_flags)
 	if visible then
 		window_open = true
 		if ui_font then
@@ -1307,7 +1474,7 @@ local function loop()
 			menu_rows = menu_pending_rows
 			menu_pending = nil
 		end
-		if reaper.ImGui_BeginPopup(ctx, "cue-row") then
+		if mark_popup(reaper.ImGui_BeginPopup(ctx, "cue-row")) then
 			row_menu_open = true
 			row_menu_body(list_rows)
 			reaper.ImGui_EndPopup(ctx)
@@ -1319,7 +1486,29 @@ local function loop()
 			reaper.ImGui_PopFont(ctx)
 			font_pushed = false
 		end
-		reaper.ImGui_End(ctx)
+		local was_holding = hold_keys
+		menu_keys = block_shortcuts or row_menu_open
+		hold_keys = menu_keys
+		if reaper.ImGui_IsAnyItemActive and reaper.ImGui_IsAnyItemActive(ctx) then
+			hold_keys = true
+		end
+		local focused = true
+		if reaper.ImGui_IsWindowFocused then
+			local flags = reaper.ImGui_FocusedFlags_RootAndChildWindows and reaper.ImGui_FocusedFlags_RootAndChildWindows() or 0
+			focused = reaper.ImGui_IsWindowFocused(ctx, flags)
+		end
+		if delete_chord() then
+			confirm_delete(selected_ids(list_rows))
+			hold_keys = true
+			steal_keys = false
+		elseif focused and not hold_keys and not was_holding then
+			forward_main_shortcuts()
+			steal_keys = true
+		elseif focused and not hold_keys then
+			steal_keys = true
+		else
+			steal_keys = false
+		end
 		window_open = false
 	end
 	reaper.ImGui_PopStyleColor(ctx, theme_count)
