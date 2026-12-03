@@ -238,6 +238,121 @@ local function parse_renumber(text)
 	return nil
 end
 
+local function number_partial(text, places)
+	if text == "" or text:match("^%d+$") then
+		return true
+	end
+	local frac = text:match("^%d+[.,](%d*)$")
+	return frac ~= nil and #frac <= places
+end
+
+local function slash_partial(body)
+	local after = body:match("^%s*/(.*)$")
+	if not after then
+		return false
+	end
+	local step = after:match("^%s*(.*)$")
+	return number_partial(step, 3)
+end
+
+local function syntax_partial(text)
+	if text == "" then
+		return true
+	end
+	local number, rest = text:match("^(%d+[.,]?%d*)(.*)$")
+	if not number or not number_partial(number, 3) then
+		return false
+	end
+	if rest == "" or rest:match("^%s+$") then
+		return true
+	end
+	if rest:match("^%s*/") then
+		return slash_partial(rest)
+	end
+	local after_x = rest:match("^[xX](.*)$") or rest:match("^%s+[xX](.*)$")
+	if not after_x then
+		return false
+	end
+	if after_x == "" or after_x:match("^%s+$") then
+		return true
+	end
+	local block_rest = after_x:match("^%s*(.*)$")
+	local block, tail = block_rest:match("^(%d+)(.*)$")
+	if not block then
+		return false
+	end
+	if tail == "" or tail:match("^%s+$") then
+		return true
+	end
+	return slash_partial(tail)
+end
+
+local function partial(text, kind)
+	if text == "" then
+		return true
+	end
+	if kind == "cue" then
+		return number_partial(text, 3)
+	end
+	if kind == "duration" then
+		return number_partial(text, 2)
+	end
+	if kind == "syntax" then
+		return syntax_partial(text)
+	end
+	return false
+end
+
+local function is_deletion(previous, proposed)
+	if #proposed >= #previous then
+		return false
+	end
+	local at = 1
+	for index = 1, #proposed do
+		local found = previous:find(proposed:sub(index, index), at, true)
+		if not found then
+			return false
+		end
+		at = found + 1
+	end
+	return true
+end
+
+local function accept_edit(previous, proposed, kind)
+	previous = tostring(previous or "")
+	proposed = tostring(proposed or "")
+	if partial(proposed, kind) or is_deletion(previous, proposed) then
+		return proposed
+	end
+	return previous
+end
+
+local function canonical_number(text, places)
+	text = trim(text):gsub(",", ".")
+	if text == "" then
+		return nil
+	end
+	local whole, frac
+	if text:match("^%d+%.$") or text:match("^%d+$") then
+		whole = text:match("^(%d+)")
+		frac = ""
+	else
+		whole, frac = text:match("^(%d+)%.(%d+)$")
+		if not whole or #frac > places then
+			return nil
+		end
+	end
+	whole = whole:gsub("^0+", "")
+	if whole == "" then
+		whole = "0"
+	end
+	frac = frac:gsub("0+$", "")
+	if frac == "" then
+		return whole
+	end
+	return whole .. "." .. frac
+end
+
 local function number_cues(cues, syntax)
 	local ordered = {}
 	for _, cue in ipairs(cues or {}) do
@@ -260,20 +375,34 @@ local function number_cues(cues, syntax)
 	if #ordered == 0 then
 		return {}
 	end
-	local typed = syntax == nil and "" or tostring(syntax)
-	local function copied()
+	local typed = trim(syntax == nil and "" or tostring(syntax)):gsub(",", "."):gsub("X", "x")
+	local function kept()
 		local numbers = {}
-		for index = 1, #ordered do
-			numbers[index] = typed
+		for index, cue in ipairs(ordered) do
+			numbers[index] = cue.cue_number or ""
 		end
 		return pack(numbers)
 	end
+	if typed == "" then
+		local numbers = {}
+		for index = 1, #ordered do
+			numbers[index] = ""
+		end
+		return pack(numbers)
+	end
+	local function too_fine(text)
+		local frac = text and text:match("^%d+%.(%d+)$")
+		return frac ~= nil and #frac > 3
+	end
 	local start_text, step_text, block_text = parse_renumber(typed)
+	if not start_text or too_fine(start_text) or too_fine(step_text) then
+		return kept()
+	end
 	local start_whole, start_frac = decimal_parts(start_text or "")
 	local step_whole, step_frac = step_parts(step_text or "")
 	local cycle = tonumber(block_text)
-	if not start_text or not start_whole or not step_whole or (block_text and (not cycle or cycle < 1)) then
-		return copied()
+	if not start_whole or not step_whole or (block_text and (not cycle or cycle < 1)) then
+		return kept()
 	end
 	local scale = math.max(#start_frac, #step_frac)
 	local start_i = scaled(start_whole, start_frac, scale)
@@ -296,4 +425,6 @@ return {
 	names = names,
 	rename = rename,
 	number_cues = number_cues,
+	accept_edit = accept_edit,
+	canonical_number = canonical_number,
 }

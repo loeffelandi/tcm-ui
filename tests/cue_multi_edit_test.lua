@@ -132,11 +132,32 @@ same(cue_numbers(series(6, "9", "9"), "11.2 x4/0.2"), {
 	"11.2", "11.4", "11.6", "11.8", "11.2", "11.4",
 }, "a block of four repeats")
 
-for _, rejected in ipairs({ "1/0.009", "1/0", "1/-1", "abc", "" }) do
-	same(cue_numbers(series(6, "1", "9"), rejected), {
-		rejected, rejected, rejected, rejected, rejected, rejected,
-	}, "text that is not syntax copies " .. rejected)
+eq(editor.accept_edit("", "a", "cue"), "", "a letter does not appear")
+eq(editor.accept_edit("1.001", "1.0012", "cue"), "1.001", "a fourth cue digit does not appear")
+eq(editor.accept_edit("1.25", "1.253", "duration"), "1.25", "a third fade digit does not appear")
+eq(editor.accept_edit("", "2.", "cue"), "2.", "a trailing separator can be typed")
+eq(editor.accept_edit("", "2,5", "duration"), "2,5", "a comma can be typed")
+eq(editor.accept_edit("1", "1/0.5", "cue"), "1", "a slash is rejected for one cue")
+eq(editor.accept_edit("", "1/0.5", "syntax"), "1/0.5", "a slash is accepted for a selection")
+eq(editor.accept_edit("asdf", "", "duration"), "", "backspace can clear asdf")
+eq(editor.canonical_number("2,50", 2), "2.5", "a comma is stored as a point")
+eq(editor.canonical_number("2.", 3), "2", "a trailing separator stores the whole number")
+eq(editor.canonical_number("02", 3), "2", "leading zeros are dropped")
+
+same(cue_numbers(series(4, "9", "9"), "1/0,5"), {
+	"1", "1.5", "2", "2.5",
+}, "a comma sets the same step")
+same(cue_numbers(series(4, "9", "9"), "5.2X2"), {
+	"5.2", "6.2", "5.2", "6.2",
+}, "a capital X is the same block")
+
+local kept = { "1", "9", "9", "9", "9", "9" }
+for _, rejected in ipairs({ "1/0.009", "1/0", "1/-1", "abc", "1.0001" }) do
+	same(cue_numbers(series(6, "1", "9"), rejected), kept, "text that is not syntax leaves " .. rejected)
 end
+same(cue_numbers(series(6, "1", "9"), ""), {
+	"", "", "", "", "", "",
+}, "empty clears the selection")
 
 if failures > 0 then
 	io.stderr:write(failures .. " failed\n")

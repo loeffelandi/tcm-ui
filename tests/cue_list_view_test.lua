@@ -263,6 +263,12 @@ end
 if not cues_script:find('commit("TCM Number"', 1, true) or not cues_script:find("host.number_cues(chosen, cue_text)", 1, true) then
 	fail("the cue cell does not number the selection")
 end
+if not cues_script:find("editor.accept_edit(previous, new_value, kind)", 1, true) or not cues_script:find('field_cell(marker_id, "fade", row.fade or "", nil, "duration")', 1, true) or not cues_script:find('field_cell(marker_id, "delay", row.delay or "", nil, "duration")', 1, true) or not cues_script:find('cue_kind = "syntax"', 1, true) or not cues_script:find('cue_kind = "cue"', 1, true) then
+	fail("cue, fade, or delay keeps a character that is not a number")
+end
+if not cues_script:find("editor.canonical_number(text, places)", 1, true) or not cues_script:find("take_number(cue_token, cue_text, 3, row.cue_number)", 1, true) or not cues_script:find("take_number(fade_token, fade_text, 2, row.fade)", 1, true) or not cues_script:find("take_number(delay_token, delay_text, 2, row.delay)", 1, true) then
+	fail("cue, fade, or delay stores the typed text")
+end
 if not cues_script:find('kind == "warn"', 1, true) or not cues_script:find("view.duplicate_times", 1, true) or not cues_script:find("view.duplicate_tip", 1, true) then
 	fail("the cue cell has no duplicate warning")
 end

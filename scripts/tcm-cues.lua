@@ -42,6 +42,7 @@ if not reaper.ImGui_CreateContext then
 end
 
 local host = require("reaper_host").new()
+local editor = require("cue_editor")
 local view = require("cue_list")
 local frames = require("project_frame_rate")
 local chrome = require("theme_chrome")
@@ -279,18 +280,23 @@ local function enter_pressed()
 	return false
 end
 
-local function cell(marker_id, key, value, width)
+local function cell(marker_id, key, value, width, kind)
 	local token = tostring(marker_id) .. key
 	local was_active = active[token] == true
 	if buffers[token] == nil or not was_active then
 		buffers[token] = value or ""
 	end
 	reaper.ImGui_SetNextItemWidth(ctx, width)
-	local changed, new_value = reaper.ImGui_InputText(ctx, "##" .. token, buffers[token])
+	local previous = buffers[token]
+	local changed, new_value = reaper.ImGui_InputText(ctx, "##" .. token, previous)
 	local now_active = reaper.ImGui_IsItemActive(ctx)
 	active[token] = now_active
 	if changed then
-		buffers[token] = new_value
+		if kind then
+			buffers[token] = editor.accept_edit(previous, new_value, kind)
+		else
+			buffers[token] = new_value
+		end
 	end
 	local text = buffers[token]
 	if now_active and enter_pressed() then
@@ -366,7 +372,7 @@ local row_menu_body
 local list_rows
 local row_menu_open
 
-local function field_cell(marker_id, key, value, hit)
+local function field_cell(marker_id, key, value, hit, kind)
 	local token = tostring(marker_id) .. key
 	if not edit_field[token] then
 		show_text(marker_id, value or "", token, key == "cue_name")
@@ -376,7 +382,7 @@ local function field_cell(marker_id, key, value, hit)
 	if edit_field[token] == "focus" and reaper.ImGui_SetKeyboardFocusHere then
 		reaper.ImGui_SetKeyboardFocusHere(ctx)
 	end
-	local changed, text = cell(marker_id, key, value, -1)
+	local changed, text = cell(marker_id, key, value, -1, kind)
 	watch(marker_id, token)
 	if active[token] then
 		edit_field[token] = true
@@ -384,6 +390,20 @@ local function field_cell(marker_id, key, value, hit)
 		edit_field[token] = nil
 	end
 	return changed, text
+end
+
+local function take_number(token, text, places, stored)
+	if tostring(text or ""):match("^%s*$") then
+		buffers[token] = ""
+		return ""
+	end
+	local number = editor.canonical_number(text, places)
+	if not number then
+		buffers[token] = stored or ""
+		return nil
+	end
+	buffers[token] = number
+	return number
 end
 
 local function selection_count()
@@ -1066,7 +1086,11 @@ local function draw_rows(drawn, all_rows, show_executor, position, marked, do_sc
 			end
 			next_cell(row, "Cue")
 			local cue_token = tostring(marker_id) .. "cue_number"
-			local cue_changed, cue_text = field_cell(marker_id, "cue_number", row.cue_number or "", row.hit)
+			local cue_kind = "cue"
+			if #target_ids(all_rows, marker_id) > 1 then
+				cue_kind = "syntax"
+			end
+			local cue_changed, cue_text = field_cell(marker_id, "cue_number", row.cue_number or "", row.hit, cue_kind)
 			if not edit_field[cue_token] and reaper.ImGui_GetItemRectMin then
 				local others = view.duplicate_times(all_rows, marker_id)
 				if #others > 0 then
@@ -1095,9 +1119,12 @@ local function draw_rows(drawn, all_rows, show_executor, position, marked, do_sc
 						host.number_cues(chosen, cue_text)
 					end)
 				else
-					commit("TCM Cue", function()
-						host.apply_cue_fields(marker_id, { cue_number = cue_text })
-					end)
+					local cue_number = take_number(cue_token, cue_text, 3, row.cue_number)
+					if cue_number ~= nil then
+						commit("TCM Cue", function()
+							host.apply_cue_fields(marker_id, { cue_number = cue_number })
+						end)
+					end
 				end
 			end
 			next_cell(row, "Name")
@@ -1142,14 +1169,22 @@ local function draw_rows(drawn, all_rows, show_executor, position, marked, do_sc
 				reaper.ImGui_EndPopup(ctx)
 			end
 			next_cell(row, "Fade")
-			local fade_changed, fade_text = field_cell(marker_id, "fade", row.fade or "", nil)
+			local fade_token = tostring(marker_id) .. "fade"
+			local fade_changed, fade_text = field_cell(marker_id, "fade", row.fade or "", nil, "duration")
 			if fade_changed then
-				apply_patch(all_rows, marker_id, { fade = fade_text })
+				local fade_number = take_number(fade_token, fade_text, 2, row.fade)
+				if fade_number ~= nil then
+					apply_patch(all_rows, marker_id, { fade = fade_number })
+				end
 			end
 			next_cell(row, "Delay")
-			local delay_changed, delay_text = field_cell(marker_id, "delay", row.delay or "", nil)
+			local delay_token = tostring(marker_id) .. "delay"
+			local delay_changed, delay_text = field_cell(marker_id, "delay", row.delay or "", nil, "duration")
 			if delay_changed then
-				apply_patch(all_rows, marker_id, { delay = delay_text })
+				local delay_number = take_number(delay_token, delay_text, 2, row.delay)
+				if delay_number ~= nil then
+					apply_patch(all_rows, marker_id, { delay = delay_number })
+				end
 			end
 			if do_scroll and marker_id == marked and reaper.ImGui_SetScrollHereY then
 				reaper.ImGui_SetScrollHereY(ctx, 0.25)
