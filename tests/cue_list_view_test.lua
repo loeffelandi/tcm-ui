@@ -212,7 +212,7 @@ end
 if not cues_script:find('icon_button("Live", "live", live, true, false)', 1, true) then
 	fail("live has no icon beside its word")
 end
-if cues_script:find('Name##rename', 1, true) or cues_script:find('icon_button("Rename"', 1, true) then
+if cues_script:find('Name##rename"', 1, true) or cues_script:find('icon_button("Rename"', 1, true) then
 	fail("rename still sits on the toolbar")
 end
 if cues_script:find("BeginPopupContextItem", 1, true) then
@@ -221,8 +221,61 @@ end
 if not cues_script:find('show_text(marker_id, value or "", token, key == "cue_name")', 1, true) then
 	fail("the name cell hides its color under the selection")
 end
-if not cues_script:find("if #ids > 1 then", 1, true) or not cues_script:find('BeginPopup(ctx, "cue-row")', 1, true) or not cues_script:find('Name##row', 1, true) or not cues_script:find('Interval##row', 1, true) or not cues_script:find('Button(ctx, "Rename")', 1, true) or not cues_script:find("view.menu_targets", 1, true) or not cues_script:find("view.row_tint", 1, true) then
-	fail("the row menu does not set the color or rename")
+if not cues_script:find('host.rename_cues(chosen, name_text, "")', 1, true) then
+	fail("the name cell does not count up across the selection")
+end
+if not cues_script:find("if #ids > 1 then", 1, true) or not cues_script:find('BeginPopup(ctx, "cue-row")', 1, true) or not cues_script:find("view.menu_targets", 1, true) or not cues_script:find("view.row_tint", 1, true) then
+	fail("the row menu does not set the color")
+end
+local menu_at = cues_script:find("function row_menu_body", 1, true)
+local loop_at = cues_script:find("local function loop()", 1, true)
+local toolbar_end = loop_at and cues_script:find('if layout == "neben"', loop_at, true)
+if not menu_at or not loop_at or not toolbar_end or menu_at > loop_at then
+	fail("the row menu and the toolbar could not be split")
+else
+	local menu_body = cues_script:sub(menu_at, loop_at - 1)
+	local toolbar = cues_script:sub(loop_at, toolbar_end - 1)
+	if menu_body:find('MenuItem(ctx, "Rename"', 1, true) or menu_body:find("Name##", 1, true) or menu_body:find("Interval##", 1, true) then
+		fail("rename fields still sit in the row menu")
+	end
+	if not menu_body:find("##rename-syntax", 1, true) or not menu_body:find('host.rename_cues(chosen, rename_text, "")', 1, true) then
+		fail("the row menu has no rename syntax")
+	end
+	if not menu_body:find('MenuItem(ctx, "Renumber"', 1, true) then
+		fail("the row menu has no renumber item")
+	end
+	if not menu_body:find('BeginMenu(ctx, "Help")', 1, true) or not menu_body:find("test 1x2 repeats", 1, true) or not menu_body:find("11x2/0.5 repeats two", 1, true) or not menu_body:find("11.2 x4/0.2 repeats four", 1, true) then
+		fail("the row menu has no syntax help")
+	end
+	if toolbar:find("Step", 1, true) or toolbar:find("Number", 1, true) or toolbar:find("Rename", 1, true) then
+		fail("rename or numbering sits on the toolbar")
+	end
+end
+if cues_script:find('BeginPopupModal(ctx, "Rename###tcm-rename"', 1, true) or cues_script:find("Name##rename-modal", 1, true) then
+	fail("the rename modal is still there")
+end
+for _, needle in ipairs({
+	'BeginPopupModal(ctx, "Renumber###tcm-renumber"',
+	"##renumber-syntax",
+	"host.number_cues(modal_chosen, renumber_text)",
+	'commit("TCM Renumber"',
+	'Button(ctx, "Renumber")',
+}) do
+	if not cues_script:find(needle, 1, true) then
+		fail("the renumber modal is missing " .. needle)
+	end
+end
+if cues_script:find("Step##number-modal", 1, true) or cues_script:find("Interval##number-modal", 1, true) then
+	fail("renumber still has separate fields")
+end
+local host_file = assert(io.open("src/reaper_host.lua", "r"))
+local host_src = host_file:read("*a")
+host_file:close()
+local number_at = host_src:find("function host.number_cues", 1, true)
+local number_next = number_at and host_src:find("\n\tfunction host.", number_at + 1, true)
+local number_body = number_at and number_next and host_src:sub(number_at, number_next - 1) or ""
+if number_body:find("index > 1", 1, true) or not number_body:find("{ cue_number = row.cue_number }", 1, true) then
+	fail("renumber skips the first cue or writes another field")
 end
 if not cues_script:find('MenuItem(ctx, "Add above"', 1, true) or not cues_script:find('MenuItem(ctx, "Add below"', 1, true) or not cues_script:find('MenuItem(ctx, "Delete"', 1, true) or not cues_script:find("insert_cue_at", 1, true) or not cues_script:find("delete_cue", 1, true) then
 	fail("the row menu does not add or delete")

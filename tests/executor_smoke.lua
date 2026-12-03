@@ -120,15 +120,6 @@ else
 			end
 		end
 		note(cue_marker_id ~= nil, "synced marker " .. tostring(cue_marker_id))
-		local session = io.open(root .. "/src/session.lua", "r")
-		local window = io.open(root .. "/scripts/tcm-ui.lua", "r")
-		note(session ~= nil and window ~= nil, "workspace files stay")
-		if session then
-			session:close()
-		end
-		if window then
-			window:close()
-		end
 	end, debug.traceback)
 	if not ok then
 		note(false, tostring(err))

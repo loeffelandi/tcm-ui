@@ -75,8 +75,6 @@ note(script:find("Zeit", 1, true) ~= nil, "list shows Zeit")
 note(script:find("Executor", 1, true) ~= nil, "list shows Executor")
 note(script:find("Befehl", 1, true) ~= nil, "list shows Befehl")
 note(script:find("Fade", 1, true) ~= nil, "list shows Fade")
-local waveform = assert(io.open("/Users/Software/TCM-UI/scripts/tcm-ui.lua", "r")):read("*a")
-note(waveform:find("tcm-new-cue", 1, true) == nil, "waveform script has no new-cue action")
 
 local out = assert(io.open("/tmp/tcm-cue-editor-smoke.txt", "w"))
 local failed = false

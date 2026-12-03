@@ -15,8 +15,6 @@ fi
 "$LUA" tests/marker_syntax_test.lua
 "$LUA" tests/marker_tracks_test.lua
 "$LUA" tests/timecode_test.lua
-"$LUA" tests/program_item_test.lua
-"$LUA" tests/session_test.lua
 "$LUA" tests/executor_timeline_test.lua
 "$LUA" tests/marker_landing_test.lua
 "$LUA" tests/cue_editor_test.lua

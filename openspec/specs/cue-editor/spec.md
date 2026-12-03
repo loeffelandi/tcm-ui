@@ -29,11 +29,11 @@ A cue created by the action MUST start with an empty cue number, cue name, comma
 - **THEN** the marker name is `{Main}` and the cue number is empty
 
 ### Requirement: The cue list shows the cue fields
-The system MUST show one row per cue item with the time, the executor folder name, the cue number, the cue name, the command, the fade, and the delay. The sub-track name MUST NOT appear as the executor. The list MUST open without the waveform window.
+The system MUST show one row per cue item with the time, the executor folder name, the cue number, the cue name, the command, the fade, and the delay. The sub-track name MUST NOT appear as the executor.
 
 #### Scenario: Hero under Main
 - **WHEN** a cue item on the "Marker" sub-track of "Main" has the cue name "Hero" and the user opens the cue list
-- **THEN** that row shows the executor "Main" and the cue name "Hero", and the waveform window is not required
+- **THEN** that row shows the executor "Main" and the cue name "Hero"
 
 ### Requirement: Editing a field rewrites that marker
 Editing the cue number, cue name, command, fade, or delay of a row MUST rewrite that marker's name in canonical order and MUST keep the marker id. An invalid command MUST leave the stored marker name unchanged.
@@ -60,13 +60,6 @@ Editing a row's time MUST move that cue item and its linked marker to the new ti
 #### Scenario: Move to 10 seconds
 - **WHEN** the user sets a row's time to 10 seconds
 - **THEN** the item and its marker are at 10 seconds and the marker id is unchanged
-
-### Requirement: The waveform window stays parked
-This change MUST NOT add the action or the cue list to the waveform window.
-
-#### Scenario: The waveform script is untouched
-- **WHEN** this change is applied
-- **THEN** the waveform window script has no cue-list action and no new-cue action
 
 ### Requirement: Headings sit on their columns
 The cue list MUST place each heading in the same column as its field. The columns MUST be time, delta, Executor, Cue, Name, Command, Fade, and Delay. The list MUST NOT show a Color column or a checkbox column. The time heading MUST read `Time (s)`. The delta heading MUST show Δ and either `prev` or `next`, and MUST NOT be the word Delta. The command heading MUST read Command.

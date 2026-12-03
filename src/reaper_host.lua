@@ -1,4 +1,4 @@
--- REAPER-backed storage and transport for the session.
+-- REAPER-backed storage and transport.
 -- Loaded only from a script that REAPER runs.
 
 local SECTION = "TCM-UI"
@@ -10,8 +10,6 @@ local editor = require("cue_editor")
 local colors = require("cue_color")
 local frames = require("project_frame_rate")
 local syntax = require("marker_syntax")
-
-local pointers = {}
 
 local function text_result(first, second)
 	if type(second) == "string" and second ~= "" then
@@ -39,126 +37,6 @@ local function track_name(track)
 		return name
 	end
 	return ""
-end
-
-local function source_is_video(take)
-	if not take then
-		return false
-	end
-	local source = reaper.GetMediaItemTake_Source(take)
-	if not source or not reaper.GetMediaSourceType then
-		return false
-	end
-	local first, second = reaper.GetMediaSourceType(source, "")
-	local kind = type(second) == "string" and second or first
-	return kind == "VIDEO"
-end
-
-local function read_peaks(item, range_start, range_len)
-	local take = reaper.GetActiveTake(item)
-	if not take or reaper.TakeIsMIDI(take) then
-		return {}
-	end
-	local source = reaper.GetMediaItemTake_Source(take)
-	local position = reaper.GetMediaItemInfo_Value(item, "D_POSITION") or 0
-	local length = reaper.GetMediaItemInfo_Value(item, "D_LENGTH") or 0
-	local offset = 0
-	if reaper.GetMediaItemTakeInfo_Value then
-		offset = reaper.GetMediaItemTakeInfo_Value(take, "D_STARTOFFS") or 0
-	end
-	if not source or length <= 0 then
-		return {}
-	end
-	local from = position
-	local to = position + length
-	if range_start and range_len and range_len > 0 then
-		from = math.max(from, range_start)
-		to = math.min(to, range_start + range_len)
-	end
-	if to <= from then
-		return {}
-	end
-	if reaper.PCM_Source_BuildPeaks then
-		reaper.PCM_Source_BuildPeaks(source, 0)
-	end
-	-- A single query across the whole item returns nothing. Short blocks do.
-	local rate = 40
-	local block = 16
-	local buf = reaper.new_array(block * 2)
-	local peaks = {}
-	local time = (from - position) + offset
-	local stop = (to - position) + offset
-	while time < stop - 0.0001 and #peaks < 700 do
-		local count = reaper.PCM_Source_GetPeaks(source, rate, time, 1, block, 0, buf)
-		count = math.floor(tonumber(count) or 0)
-		if count < 0 then
-			count = 0
-		end
-		count = count & 0xFFFFF
-		if count <= 0 then
-			break
-		end
-		local n = math.min(count, block)
-		for i = 1, n do
-			peaks[#peaks + 1] = math.abs(buf[i] or 0)
-		end
-		time = time + n / rate
-	end
-	return peaks, from, to - from
-end
-
-local function list_items()
-	pointers = {}
-	local list = {}
-	local count = reaper.CountTracks(0)
-	for index = 0, count - 1 do
-		local track = reaper.GetTrack(0, index)
-		local name = track_name(track)
-		local items = reaper.CountTrackMediaItems(track)
-		for item_index = 0, items - 1 do
-			local item = reaper.GetTrackMediaItem(track, item_index)
-			local take = reaper.GetActiveTake(item)
-			local guid = item_guid(item)
-			pointers[guid] = item
-			list[#list + 1] = {
-				id = guid,
-				track = name,
-				video = source_is_video(take),
-				position = reaper.GetMediaItemInfo_Value(item, "D_POSITION"),
-				length = reaper.GetMediaItemInfo_Value(item, "D_LENGTH"),
-			}
-		end
-	end
-	return list
-end
-
-local function selected_item()
-	local item = reaper.GetSelectedMediaItem(0, 0)
-	if not item then
-		return nil
-	end
-	local guid = item_guid(item)
-	pointers[guid] = item
-	local take = reaper.GetActiveTake(item)
-	local track = reaper.GetMediaItemTrack(item)
-	return {
-		id = guid,
-		track = track and track_name(track) or "",
-		video = source_is_video(take),
-		position = reaper.GetMediaItemInfo_Value(item, "D_POSITION"),
-		length = reaper.GetMediaItemInfo_Value(item, "D_LENGTH"),
-	}
-end
-
-local function peaks_for(record, range_start, range_len)
-	if not record then
-		return {}
-	end
-	local item = pointers[record.id]
-	if not item then
-		return {}
-	end
-	return read_peaks(item, range_start, range_len)
 end
 
 local NOTE_KEYS = { "command", "cue_number", "cue_name", "cue_command", "fade", "delay" }
@@ -527,28 +405,6 @@ local function new()
 		return true
 	end
 
-	function host.arrange_span()
-		local start_time, end_time = reaper.GetSet_ArrangeView2(0, false, 0, 0, 0, 0)
-		start_time = tonumber(start_time)
-		end_time = tonumber(end_time)
-		if not start_time or not end_time or end_time <= start_time then
-			return nil
-		end
-		return start_time, end_time - start_time
-	end
-
-	function host.list_items()
-		return list_items()
-	end
-
-	function host.selected_item()
-		return selected_item()
-	end
-
-	function host.peaks_for(record, range_start, range_len)
-		return peaks_for(record, range_start, range_len)
-	end
-
 	function host.add_executor_folder(name, child_names)
 		local start = reaper.CountTracks(0)
 		reaper.InsertTrackAtIndex(start, true)
@@ -873,6 +729,18 @@ local function new()
 		return planned
 	end
 
+	function host.number_cues(cues, syntax)
+		local planned = editor.number_cues(cues, syntax)
+		host.begin_batch()
+		for _, row in ipairs(planned) do
+			if row.marker_id ~= nil then
+				host.apply_cue_fields(row.marker_id, { cue_number = row.cue_number })
+			end
+		end
+		host.end_batch()
+		return planned
+	end
+
 	function host.set_cue_color(marker_id, color)
 		local cue, item = cue_by_marker(marker_id)
 		local marker = marker_record(marker_id)
@@ -1045,14 +913,6 @@ local function new()
 		end
 		invalidate()
 		return planned
-	end
-
-	function host.selected_peaks()
-		local item = reaper.GetSelectedMediaItem(0, 0)
-		if not item then
-			return nil
-		end
-		return read_peaks(item)
 	end
 
 	return host

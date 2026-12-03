@@ -58,6 +58,86 @@ same(editor.names("Bump 3", 6, 2), {
 	"Bump 3", "Bump 4", "Bump 3", "Bump 4", "Bump 3", "Bump 4",
 }, "interval from 3")
 
+same(editor.names("test 1", 3, nil), {
+	"test 1", "test 2", "test 3",
+}, "test 1 counts three")
+same(editor.names("test 1x2", 3, nil), {
+	"test 1", "test 2", "test 1",
+}, "test 1x2 repeats")
+same(editor.names("Bump 1x2", 6, nil), {
+	"Bump 1", "Bump 2", "Bump 1", "Bump 2", "Bump 1", "Bump 2",
+}, "syntax interval from 1")
+same(editor.names("Bump 3x2", 6, nil), {
+	"Bump 3", "Bump 4", "Bump 3", "Bump 4", "Bump 3", "Bump 4",
+}, "syntax interval from 3")
+same(editor.names("Hit", 6, nil), {
+	"Hit", "Hit", "Hit", "Hit", "Hit", "Hit",
+}, "a name without a number stays")
+
+local function series(count, start, rest)
+	local cues = {}
+	for index = count, 1, -1 do
+		cues[#cues + 1] = {
+			marker_id = index,
+			time = index,
+			cue_number = index == 1 and start or (rest or ""),
+		}
+	end
+	return cues
+end
+
+local function cue_numbers(cues, syntax)
+	local planned = editor.number_cues(cues, syntax)
+	local actual = {}
+	for index, row in ipairs(planned) do
+		actual[index] = row.cue_number
+	end
+	return actual, planned
+end
+
+local earlier = editor.number_cues({
+	{ marker_id = 10, time = 10, cue_number = "8" },
+	{ marker_id = 2, time = 2, cue_number = "1" },
+}, "11")
+eq(earlier[1].marker_id, 2, "renumber keeps the earlier marker")
+eq(earlier[1].cue_number, "11", "earlier cue takes the syntax start")
+eq(earlier[2].cue_number, "12", "later cue counts from the syntax")
+
+local hit = { marker_id = 1, time = 1, cue_number = "1", cue_name = "hit" }
+local lamp = { marker_id = 2, time = 2, cue_number = "4", cue_name = "lamp" }
+local named = editor.number_cues({ lamp, hit }, "11")
+eq(hit.cue_name, "hit", "renumber leaves the first name")
+eq(lamp.cue_name, "lamp", "renumber leaves the later name")
+eq(hit.marker_id, 1, "renumber leaves the first marker id")
+eq(lamp.marker_id, 2, "renumber leaves the later marker id")
+eq(named[1].cue_number, "11", "named cues take the start")
+eq(named[2].cue_number, "12", "named cues count the later number")
+
+same(cue_numbers(series(6, "9", "9"), "1"), {
+	"1", "2", "3", "4", "5", "6",
+}, "a plain start counts by one")
+same(cue_numbers(series(6, "9", "9"), "1/0.01"), {
+	"1", "1.01", "1.02", "1.03", "1.04", "1.05",
+}, "a slash sets the step")
+same(cue_numbers(series(3, "9", "9"), "1.5/0.5"), {
+	"1.5", "2", "2.5",
+}, "a step crosses a whole number")
+same(cue_numbers(series(2, "9", "9"), "11x2/0.5"), {
+	"11", "11.5",
+}, "a block of two halves")
+same(cue_numbers(series(4, "9", "9"), "11.2 x4/0.2"), {
+	"11.2", "11.4", "11.6", "11.8",
+}, "four fifths from 11.2")
+same(cue_numbers(series(6, "9", "9"), "11.2 x4/0.2"), {
+	"11.2", "11.4", "11.6", "11.8", "11.2", "11.4",
+}, "a block of four repeats")
+
+for _, rejected in ipairs({ "1/0.009", "1/0", "1/-1", "abc", "" }) do
+	same(cue_numbers(series(6, "1", "9"), rejected), {
+		"1", "9", "9", "9", "9", "9",
+	}, "rejected syntax " .. rejected)
+end
+
 if failures > 0 then
 	io.stderr:write(failures .. " failed\n")
 	os.exit(1)

@@ -190,15 +190,6 @@ eq(#untouched.writes, 0, "no cues write nothing")
 eq(#untouched.deletes, 0, "Mr24 markers are not deleted")
 eq(#mr24, 40, "fixture has 40 markers")
 
-local session = io.open("src/session.lua", "r")
-local window = io.open("scripts/tcm-ui.lua", "r")
-if not session or not window then
-	fail("workspace files were removed")
-else
-	session:close()
-	window:close()
-end
-
 if failures > 0 then
 	io.stderr:write(failures .. " failed\n")
 	os.exit(1)

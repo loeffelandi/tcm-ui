@@ -89,7 +89,7 @@ for _, row in ipairs(chrome.style(omitted)) do
 	end
 end
 
-for _, path in ipairs({ "scripts/tcm-cues.lua", "scripts/tcm-ui.lua" }) do
+for _, path in ipairs({ "scripts/tcm-cues.lua" }) do
 	local script = assert(io.open(path, "r"))
 	local script_body = script:read("*a")
 	script:close()

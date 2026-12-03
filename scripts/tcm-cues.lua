@@ -57,7 +57,9 @@ local edit_field = {}
 local selected = {}
 local anchor = nil
 local rename_text = ""
-local interval_text = ""
+local renumber_text = ""
+local modal_request = nil
+local modal_chosen = nil
 local search_text = ""
 local filter_executor = false
 local filter_track = false
@@ -944,7 +946,26 @@ local function draw_rows(drawn, all_rows, show_executor, position, marked, do_sc
 			next_cell(row, "Name")
 			local name_changed, name_text = field_cell(marker_id, "cue_name", row.cue_name or "", row.hit)
 			if name_changed then
-				apply_patch(all_rows, marker_id, { cue_name = name_text })
+				local ids = target_ids(all_rows, marker_id)
+				if #ids > 1 then
+					local wanted = {}
+					for _, id in ipairs(ids) do
+						wanted[id] = true
+					end
+					local chosen = {}
+					for _, cue in ipairs(all_rows or {}) do
+						if cue.marker_id and wanted[cue.marker_id] then
+							chosen[#chosen + 1] = cue
+						end
+					end
+					commit("TCM Rename", function()
+						host.rename_cues(chosen, name_text, "")
+					end)
+				else
+					commit("TCM Cue", function()
+						host.apply_cue_fields(marker_id, { cue_name = name_text })
+					end)
+				end
 			end
 			next_cell(row, "Command")
 			local command_token = tostring(marker_id) .. "command"
@@ -982,6 +1003,58 @@ local function draw_rows(drawn, all_rows, show_executor, position, marked, do_sc
 	reaper.ImGui_EndTable(ctx)
 end
 
+local function modal_flags()
+	local flags = 0
+	if reaper.ImGui_WindowFlags_AlwaysAutoResize then
+		flags = reaper.ImGui_WindowFlags_AlwaysAutoResize()
+	end
+	return flags
+end
+
+local function close_modal()
+	if reaper.ImGui_CloseCurrentPopup then
+		reaper.ImGui_CloseCurrentPopup(ctx)
+	end
+end
+
+function draw_cue_modals()
+	local flags = modal_flags()
+	if reaper.ImGui_BeginPopupModal(ctx, "Renumber###tcm-renumber", true, flags) then
+		local _, next_syntax
+		if reaper.ImGui_InputTextWithHint then
+			_, next_syntax = reaper.ImGui_InputTextWithHint(ctx, "##renumber-syntax", "11.2 x4/0.2", renumber_text)
+		else
+			_, next_syntax = reaper.ImGui_InputText(ctx, "##renumber-syntax", renumber_text)
+		end
+		renumber_text = next_syntax
+		if reaper.ImGui_Button(ctx, "Renumber") then
+			commit("TCM Renumber", function()
+				host.number_cues(modal_chosen, renumber_text)
+			end)
+			close_modal()
+		end
+		reaper.ImGui_SameLine(ctx)
+		if reaper.ImGui_Button(ctx, "Cancel") then
+			close_modal()
+		end
+		reaper.ImGui_EndPopup(ctx)
+	end
+end
+
+local function target_rows(all_rows, ids)
+	local wanted = {}
+	for _, id in ipairs(ids) do
+		wanted[id] = true
+	end
+	local chosen = {}
+	for _, row in ipairs(all_rows or {}) do
+		if row.marker_id and wanted[row.marker_id] then
+			chosen[#chosen + 1] = row
+		end
+	end
+	return chosen
+end
+
 function row_menu_body(all_rows)
 	local ids = view.menu_targets(menu_rows or all_rows, selected, menu_id)
 	if reaper.ImGui_MenuItem(ctx, "Add above", "", false) then
@@ -998,6 +1071,33 @@ function row_menu_body(all_rows)
 	end
 	if reaper.ImGui_Separator then
 		reaper.ImGui_Separator(ctx)
+	end
+	if #ids > 1 then
+		local chosen = target_rows(all_rows, ids)
+		reaper.ImGui_SetNextItemWidth(ctx, 160)
+		local _, next_rename
+		if reaper.ImGui_InputTextWithHint then
+			_, next_rename = reaper.ImGui_InputTextWithHint(ctx, "##rename-syntax", "test 1x2", rename_text)
+		else
+			_, next_rename = reaper.ImGui_InputText(ctx, "##rename-syntax", rename_text)
+		end
+		rename_text = next_rename
+		if reaper.ImGui_IsItemHovered then
+			reaper.ImGui_SetItemTooltip(ctx, "test 1 counts up, test 1x2 repeats")
+		end
+		if reaper.ImGui_IsItemActive(ctx) and enter_pressed() then
+			commit("TCM Rename", function()
+				host.rename_cues(chosen, rename_text, "")
+			end)
+			close_modal()
+		end
+		if reaper.ImGui_MenuItem(ctx, "Renumber", "", false) then
+			modal_request = "renumber"
+			modal_chosen = chosen
+		end
+		if reaper.ImGui_Separator then
+			reaper.ImGui_Separator(ctx)
+		end
 	end
 	if reaper.ImGui_MenuItem(ctx, "Delete", "", false) then
 		local count = #ids
@@ -1058,29 +1158,23 @@ function row_menu_body(all_rows)
 			end
 		end)
 	end
-	if #ids > 1 then
+	if reaper.ImGui_Separator then
+		reaper.ImGui_Separator(ctx)
+	end
+	if reaper.ImGui_BeginMenu and reaper.ImGui_BeginMenu(ctx, "Help") then
+		reaper.ImGui_Text(ctx, "Names")
+		reaper.ImGui_Text(ctx, "test 1 counts up: test 1, test 2, test 3")
+		reaper.ImGui_Text(ctx, "test 1x2 repeats: test 1, test 2, test 1")
+		reaper.ImGui_Text(ctx, "Hit copies Hit onto every cue")
 		if reaper.ImGui_Separator then
 			reaper.ImGui_Separator(ctx)
 		end
-		local _, next_rename = reaper.ImGui_InputText(ctx, "Name##row", rename_text)
-		rename_text = next_rename
-		local _, next_interval = reaper.ImGui_InputText(ctx, "Interval##row", interval_text)
-		interval_text = next_interval
-		if reaper.ImGui_Button(ctx, "Rename") then
-			local wanted = {}
-			for _, id in ipairs(ids) do
-				wanted[id] = true
-			end
-			local chosen = {}
-			for _, row in ipairs(all_rows or {}) do
-				if row.marker_id and wanted[row.marker_id] then
-					chosen[#chosen + 1] = row
-				end
-			end
-			commit("TCM Rename", function()
-				host.rename_cues(chosen, rename_text, interval_text)
-			end)
-		end
+		reaper.ImGui_Text(ctx, "Numbers")
+		reaper.ImGui_Text(ctx, "11 counts by 1: 11, 12, 13")
+		reaper.ImGui_Text(ctx, "11/0.5 steps by 0.5: 11, 11.5, 12")
+		reaper.ImGui_Text(ctx, "11x2/0.5 repeats two: 11, 11.5, 11")
+		reaper.ImGui_Text(ctx, "11.2 x4/0.2 repeats four: 11.2, 11.4, 11.6, 11.8")
+		reaper.ImGui_EndMenu(ctx)
 	end
 end
 
@@ -1222,6 +1316,11 @@ local function loop()
 			row_menu_body(list_rows)
 			reaper.ImGui_EndPopup(ctx)
 		end
+		if modal_request == "renumber" then
+			reaper.ImGui_OpenPopup(ctx, "Renumber###tcm-renumber")
+		end
+		modal_request = nil
+		draw_cue_modals()
 		if not row_menu_open and color_undo == "cue-row" then
 			end_color_undo()
 		end

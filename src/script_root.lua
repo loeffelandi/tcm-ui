@@ -11,7 +11,7 @@ local root = src_dir:match("^(.*)/[^/]+$")
 if not root or root == "" then
 	root = "."
 end
-local probe = io.open(root .. "/src/session.lua", "r")
+local probe = io.open(root .. "/src/reaper_host.lua", "r")
 if not probe then
 	return nil
 end
