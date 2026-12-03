@@ -15,11 +15,111 @@ local function empty_fields(executor)
 	}
 end
 
-local function plan_new(track, cursor, dialect)
+local THOUSANDTH = 1000
+
+local function trim_number(value)
+	return (tostring(value or ""):match("^%s*(.-)%s*$"))
+end
+
+local function thousandths_of(text)
+	text = trim_number(text)
+	local whole, frac = text:match("^(%d+)%.(%d+)$")
+	if whole then
+		if #frac == 0 or #frac > 3 then
+			return nil
+		end
+		return tonumber(whole) * THOUSANDTH + tonumber(frac .. string.rep("0", 3 - #frac))
+	end
+	whole = text:match("^(%d+)$")
+	if whole then
+		return tonumber(whole) * THOUSANDTH
+	end
+	return nil
+end
+
+local function first_above(previous, step)
+	local remainder = previous % step
+	if remainder == 0 then
+		return previous + step
+	end
+	return previous + (step - remainder)
+end
+
+local function format_thousandths(value)
+	local digits = string.format("%.0f", value)
+	if #digits <= 3 then
+		digits = string.rep("0", 4 - #digits) .. digits
+	end
+	local whole = digits:sub(1, #digits - 3)
+	local frac = digits:sub(#digits - 2):gsub("0+$", "")
+	if frac == "" then
+		return whole
+	end
+	return whole .. "." .. frac
+end
+
+local function auto_cue(time, cues)
+	time = tonumber(time) or 0
+	local used = {}
+	local numbered = {}
+	local previous_time, next_time
+	for _, cue in ipairs(cues or {}) do
+		local value = thousandths_of(cue.cue_number)
+		if value then
+			used[value] = true
+			local at = tonumber(cue.time) or 0
+			numbered[#numbered + 1] = { time = at, value = value }
+			if at < time and (previous_time == nil or at > previous_time) then
+				previous_time = at
+			end
+			if at > time and (next_time == nil or at < next_time) then
+				next_time = at
+			end
+		end
+	end
+	local lower, upper
+	for _, row in ipairs(numbered) do
+		if previous_time and row.time == previous_time and (lower == nil or row.value > lower) then
+			lower = row.value
+		end
+		if next_time and row.time == next_time and (upper == nil or row.value < upper) then
+			upper = row.value
+		end
+	end
+	if lower and upper and lower >= upper then
+		return "", ""
+	end
+	local steps = upper == nil and { THOUSANDTH } or { THOUSANDTH, 100, 10, 1 }
+	for _, step in ipairs(steps) do
+		local candidate = lower == nil and (step == THOUSANDTH and THOUSANDTH or step) or first_above(lower, step)
+		local guard = 0
+		while candidate > 0 and (upper == nil or candidate < upper) and guard < 100000 do
+			if not used[candidate] then
+				local number = format_thousandths(candidate)
+				return number, "Cue " .. number
+			end
+			candidate = candidate + step
+			guard = guard + 1
+		end
+	end
+	return "", ""
+end
+
+local function plan_new(track, cursor, dialect, cues)
 	if not track or not track.name or track.name == "" then
 		return nil
 	end
 	local fields = empty_fields(track.folder)
+	if track.folder and track.folder ~= "" then
+		local mine = {}
+		for _, cue in ipairs(cues or {}) do
+			local folder = cue.folder or cue.executor or ""
+			if folder == "" or folder == track.folder then
+				mine[#mine + 1] = cue
+			end
+		end
+		fields.cue_number, fields.cue_name = auto_cue(cursor or 0, mine)
+	end
 	local ok, name = syntax.write_for(fields, dialect)
 	return {
 		track = track.name,
@@ -420,6 +520,7 @@ end
 
 return {
 	plan_new = plan_new,
+	auto_cue = auto_cue,
 	edit_fields = edit_fields,
 	move_time = move_time,
 	names = names,

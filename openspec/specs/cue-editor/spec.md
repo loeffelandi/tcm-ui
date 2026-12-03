@@ -22,11 +22,15 @@ The action MUST create one cue item on the selected track at the edit cursor and
 - **THEN** the new item is on that track and the new marker name is empty
 
 ### Requirement: A new cue does not invent cue fields
-A cue created by the action MUST start with an empty cue number, cue name, command, fade, and delay. The system MUST NOT copy the new marker id into the cue number.
+A cue created by the action MUST start with an empty command, fade, and delay. The system MUST NOT copy the new marker id into the cue number. Its cue number and cue name follow the executor numbering rules. A cue created on a track that is not inside an executor MUST keep an empty cue number and an empty cue name.
 
 #### Scenario: Empty fields under Main
-- **WHEN** the action creates a cue on a track under "Main"
-- **THEN** the marker name is `{Main}` and the cue number is empty
+- **WHEN** the action creates a cue on a track under "Main" and Main has no numbered cue
+- **THEN** the marker name is `{Main} 1 Cue 1`, the command, fade, and delay are empty, and the cue number is not the new marker id
+
+#### Scenario: Outside an executor stays empty
+- **WHEN** the action creates a cue on a track that is not inside an executor
+- **THEN** the marker name is empty and the cue number is empty
 
 ### Requirement: The cue list shows the cue fields
 The system MUST show one row per cue item with the time, the executor folder name, the cue number, the cue name, the command, the fade, and the delay. The sub-track name MUST NOT appear as the executor.
@@ -62,11 +66,11 @@ Editing a row's time MUST move that cue item and its linked marker to the new ti
 - **THEN** the item and its marker are at 10 seconds and the marker id is unchanged
 
 ### Requirement: Headings sit on their columns
-The cue list MUST place each heading in the same column as its field. The columns MUST be time, delta, Executor, Cue, Name, Command, Fade, and Delay. The list MUST NOT show a Color column or a checkbox column. The time heading MUST read `Time (s)`. The delta heading MUST show Δ and either `prev` or `next`, and MUST NOT be the word Delta. The command heading MUST read Command.
+The cue list MUST place each heading in the same column as its field. The columns MUST be time, delta, Executor, Cue, Name, Command, Fade, and Delay. The list MUST NOT show a Color column or a checkbox column. The time heading MUST read Time. The delta heading MUST show Δ and either `prev` or `next`, and MUST NOT be the word Delta. The command heading MUST read Command.
 
 #### Scenario: Zeit is above the time
 - **WHEN** the cue list is open
-- **THEN** Time (s) is in the time column, the delta symbol is in the next column, Executor is in the executor column, and Command is in the command column
+- **THEN** Time is in the time column, the delta symbol is in the next column, Executor is in the executor column, and Command is in the command column
 
 ### Requirement: Befehl is a command dropdown
 The command field MUST be a dropdown whose choices are empty, Go, Goto, Top, On, Off, and Kill. Choosing a command MUST rewrite that marker in canonical order and MUST keep the marker id. The empty choice MUST clear the command.
@@ -87,40 +91,48 @@ The user MUST be able to select more than one cue. Setting the command, fade, or
 - **THEN** both markers include `[fade=2]` and both marker ids are unchanged
 
 ### Requirement: Rename copies a name that has no number
-With no interval, a rename whose text does not end in a number MUST give every selected cue that exact cue name.
+A rename whose text does not end in a whole number, and does not end in a whole number followed by x and a whole number of at least 1, MUST give every selected cue that exact cue name.
 
 #### Scenario: Six cues named Bump
-- **WHEN** six cues are selected, the interval is empty, and the user renames them to "Bump"
+- **WHEN** six cues are selected and the user renames them to "Bump"
 - **THEN** every selected cue is named "Bump"
 
 ### Requirement: Rename counts up from a trailing number
-With no interval, a rename whose text ends in a whole number MUST give the selected cues that text, then the same words with the number increased by one for each following cue. The cues MUST be taken in time order.
+A rename whose text ends in a whole number, and does not end in x and a whole number, MUST give the selected cues that text, then the same words with the number increased by one for each following cue. The cues MUST be taken in time order.
 
 #### Scenario: Bump 1 through Bump 6
-- **WHEN** six cues are selected, the interval is empty, and the user renames them to "Bump 1"
+- **WHEN** six cues are selected and the user renames them to "Bump 1"
 - **THEN** the cue names in time order are "Bump 1", "Bump 2", "Bump 3", "Bump 4", "Bump 5", and "Bump 6"
 
 #### Scenario: Earlier cue gets the first number
-- **WHEN** the selected cues are at 10 seconds and at 2 seconds, the interval is empty, and the user renames them to "Bump 1"
+- **WHEN** the selected cues are at 10 seconds and at 2 seconds and the user renames them to "Bump 1"
 - **THEN** the cue at 2 seconds is named "Bump 1" and the cue at 10 seconds is named "Bump 2"
 
+#### Scenario: Three names count up
+- **WHEN** three cues are selected and the user renames them to "test 1"
+- **THEN** the cue names in time order are "test 1", "test 2", and "test 3"
+
 ### Requirement: An interval without a number adds nothing
-With an interval set, a rename whose text does not end in a whole number MUST give every selected cue that exact cue name.
+A rename that does not end in a whole number, and does not end in a whole number followed by x and a whole number of at least 1, MUST give every selected cue that exact cue name.
 
 #### Scenario: Hit with interval 2
-- **WHEN** six cues are selected, the interval is 2, and the user renames them to "Hit"
+- **WHEN** six cues are selected and the user renames them to "Hit"
 - **THEN** every selected cue is named "Hit"
 
 ### Requirement: An interval repeats from the typed number
-With an interval of N, a rename whose text ends in a whole number MUST start at that number, use the next N numbers, and then start at that number again. The cues MUST be taken in time order.
+A rename that ends in a whole number, x, and a whole number N of at least 1 MUST start at the first number, use the next N numbers, and then start at that number again. The cues MUST be taken in time order.
 
 #### Scenario: One and two
-- **WHEN** six cues are selected, the interval is 2, and the user renames them to "Bump 1"
+- **WHEN** six cues are selected and the user renames them to "Bump 1x2"
 - **THEN** the cue names in time order are "Bump 1", "Bump 2", "Bump 1", "Bump 2", "Bump 1", and "Bump 2"
 
 #### Scenario: Bump 3 repeats with the next number
-- **WHEN** six cues are selected, the interval is 2, and the user renames them to "Bump 3"
+- **WHEN** six cues are selected and the user renames them to "Bump 3x2"
 - **THEN** the cue names in time order are "Bump 3", "Bump 4", "Bump 3", "Bump 4", "Bump 3", and "Bump 4"
+
+#### Scenario: Three names repeat a block of two
+- **WHEN** three cues are selected and the user renames them to "test 1x2"
+- **THEN** the cue names in time order are "test 1", "test 2", and "test 1"
 
 ### Requirement: Search narrows the list
 The cue list MUST offer a search. A cue MUST stay visible when its executor, cue number, cue name, or command contains the search text, ignoring case. An empty search MUST NOT hide a cue by itself. The matching text MUST be highlighted in the field that matched. When more than one of those fields contains the text, the highlighted field MUST be the leftmost of executor, cue number, cue name, and command.
@@ -169,7 +181,7 @@ The filter control MUST be an icon and MUST open a compact menu with Selected Ex
 - **THEN** Selected Track is on and Selected Executor is off
 
 ### Requirement: The user can choose the layout
-The user MUST be able to show the visible cues as one table, as one column per executor side by side, or as one tab per executor. A column and an open tab MUST list only that executor's visible cues. Every layout's table MUST include the delta column directly after time. The one-table layout MUST keep the columns color, time, delta, Executor, Cue, Name, Command, Fade, and Delay. The time heading MUST read `Time (s)` and the delta heading MUST show Δ with `prev` or `next` in every layout.
+The user MUST be able to show the visible cues as one table, as one column per executor side by side, or as one tab per executor. A column and an open tab MUST list only that executor's visible cues. Every layout's table MUST include the delta column directly after time. The one-table layout MUST keep the columns color, time, delta, Executor, Cue, Name, Command, Fade, and Delay. The time heading MUST read Time and the delta heading MUST show Δ with `prev` or `next` in every layout.
 
 #### Scenario: Two executors side by side
 - **WHEN** the user chooses the side-by-side layout and the visible executors are "Main" and "Wash"
@@ -181,11 +193,11 @@ The user MUST be able to show the visible cues as one table, as one column per e
 
 #### Scenario: The table layout keeps the columns
 - **WHEN** the user chooses the one-table layout
-- **THEN** the headings Color, Time (s), the delta symbol, Executor, Cue, Name, Command, Fade, and Delay are the columns of those fields
+- **THEN** the headings Color, Time, the delta symbol, Executor, Cue, Name, Command, Fade, and Delay are the columns of those fields
 
 #### Scenario: A tab still has Delta
 - **WHEN** the user chooses the tab layout
-- **THEN** the delta column is immediately after Time (s)
+- **THEN** the delta column is immediately after Time
 
 ### Requirement: The last played cue is marked
 The cue list MUST mark the cue with the latest time at or before the play position. A cue after the play position MUST NOT be marked. When every cue is after the play position, no cue is marked. The mark MUST stay separate from the checkbox selection.
@@ -199,31 +211,31 @@ The cue list MUST mark the cue with the latest time at or before the play positi
 - **THEN** no cue is marked
 
 ### Requirement: Live mode shows the countdown
-Live mode MUST be a switch. While it is on, every cue after the play position MUST show the remaining time until that cue in Delta, with one decimal place, a leading minus, and a trailing s. Zeit MUST show that cue's time with three decimal places. A cue at or before the play position MUST show its cue time in Zeit and its gap in Delta. While live mode is off, Zeit MUST show the cue time and Delta MUST show the gap. Live mode MUST NOT add a project offset.
+Live mode MUST be a switch. While it is on, every cue after the play position MUST show the remaining time until that cue in Delta as hours, minutes, seconds, and frames with a leading minus. Zeit MUST show that cue's time as the same clock. A cue at or before the play position MUST show its cue time in Zeit and its gap in Delta. While live mode is off, Zeit MUST show the cue time and Delta MUST show the gap. Live mode MUST NOT add a project offset. An unset frame rate MUST use 30.
 
 #### Scenario: Two seconds remain
-- **WHEN** live mode is on, the play position is 8 seconds, and a cue is at 10.2 seconds
-- **THEN** that cue's Delta shows -2.2s and its Zeit shows 10.200
+- **WHEN** live mode is on, the frame rate is 30, the play position is 8 seconds, and a cue is at 10.2 seconds
+- **THEN** that cue's Delta shows -02:06 and its Zeit shows 00:00:10:06
 
 #### Scenario: Every later cue counts down
-- **WHEN** live mode is on, the play position is 8 seconds, and later cues are at 10.2 seconds and 12 seconds
-- **THEN** those Delta cells show -2.2s and -4.0s
+- **WHEN** live mode is on, the frame rate is 30, the play position is 8 seconds, and later cues are at 10.2 seconds and 12 seconds
+- **THEN** those Delta cells show -02:06 and -04:00
 
 #### Scenario: The marked cue keeps its time
 - **WHEN** live mode is on, the preceding cue is at 2 seconds, the marked cue is at 5 seconds, and the play position is 8 seconds
-- **THEN** the marked cue shows 5.000 in Zeit and 3.000 in Delta
+- **THEN** the marked cue shows 00:00:05:00 in Zeit and 03:00 in Delta
 
 #### Scenario: A passed cue keeps its gap
 - **WHEN** live mode is on, cues are at 2 seconds and 5 seconds, and the play position is 8 seconds
-- **THEN** the cue at 2 seconds shows an empty Delta and the cue at 5 seconds shows 3.000
+- **THEN** the cue at 2 seconds shows an empty Delta and the cue at 5 seconds shows 03:00
 
 #### Scenario: Live mode is off
-- **WHEN** live mode is off, the preceding cue is at 5 seconds, and this cue is at 10.2 seconds
-- **THEN** Zeit shows 10.200 and Delta shows 5.200
+- **WHEN** live mode is off, the frame rate is 30, the preceding cue is at 5 seconds, and this cue is at 10.2 seconds
+- **THEN** Zeit shows 00:00:10:06 and Delta shows 05:06
 
 #### Scenario: A tab counts down too
-- **WHEN** live mode is on, the tab layout is open, the play position is 8 seconds, and a cue in that tab is at 10.2 seconds
-- **THEN** that cue's Delta shows -2.2s and its Zeit shows 10.200
+- **WHEN** live mode is on, the tab layout is open, the frame rate is 30, the play position is 8 seconds, and a cue in that tab is at 10.2 seconds
+- **THEN** that cue's Delta shows -02:06 and its Zeit shows 00:00:10:06
 
 ### Requirement: Live mode keeps the marked cue in view
 While live mode is on and a cue is marked, the list MUST keep that cue visible.
@@ -233,22 +245,26 @@ While live mode is on and a cue is marked, the list MUST keep that cue visible.
 - **THEN** that cue is shown
 
 ### Requirement: These views do not rewrite markers
-Changing the search, the executor filter, the layout, or live mode MUST NOT rewrite a marker name or a marker id.
+Changing the search, the executor filter, the layout, live mode, or jump mode MUST NOT rewrite a marker name or a marker id.
 
 #### Scenario: A search writes nothing
 - **WHEN** the user searches for "hit"
 - **THEN** every marker name and every marker id stays unchanged
 
+#### Scenario: Jump mode writes nothing
+- **WHEN** the user turns jump mode on
+- **THEN** every marker name and every marker id stays unchanged
+
 ### Requirement: Delta is the gap to the previous cue
-Cues are ordered by time, and a shared time is ordered by marker id. In prev mode, delta MUST be this cue's time minus the preceding cue's time. In next mode, delta MUST be the following cue's time minus this cue's time. The value MUST be seconds with three decimal places and MUST NOT add a project offset. Search and the executor filter MUST NOT change the neighbor. Opening the list MUST start in prev mode. Switching mode MUST NOT move a cue.
+Cues are ordered by time, and a shared time is ordered by marker id. In prev mode, delta MUST be this cue's time minus the preceding cue's time. In next mode, delta MUST be the following cue's time minus this cue's time. The value MUST omit a leading zero unit and MUST NOT add a project offset. Search and the executor filter MUST NOT change the neighbor. Opening the list MUST start in prev mode. Switching mode MUST NOT move a cue.
 
 #### Scenario: Two seconds later
 - **WHEN** the preceding cue is at 5 seconds and this cue is at 7 seconds
-- **THEN** this cue's delta is 2.000
+- **THEN** this cue's delta is 02:00
 
 #### Scenario: The same time
 - **WHEN** two cues share the time 5 seconds
-- **THEN** the cue with the greater marker id has the delta 0.000
+- **THEN** the cue with the greater marker id has the delta 00:00
 
 #### Scenario: A hidden cue still counts
 - **WHEN** a cue at 5 seconds is hidden by search and the next cue is at 7 seconds
@@ -256,14 +272,14 @@ Cues are ordered by time, and a shared time is ordered by marker id. In prev mod
 
 #### Scenario: Next is the following cue
 - **WHEN** next mode is on, this cue is at 7 seconds, and the following cue is at 10 seconds
-- **THEN** this cue's delta is 3.000
+- **THEN** this cue's delta is 03:00
 
 #### Scenario: Switching mode moves nothing
 - **WHEN** the user switches between prev and next
 - **THEN** every cue stays at its time
 
 ### Requirement: The first cue has an empty delta
-In prev mode the earliest cue MUST show an empty delta while live mode is off, and while live mode is on and that cue is at or before the play position. While live mode is on and the earliest cue is after the play position, Delta MUST show the remaining time until that cue. In next mode the latest cue MUST show an empty delta. Editing an empty delta MUST NOT move the cue.
+In prev mode the earliest cue MUST show an empty delta while live mode is off, and while live mode is on and that cue is at or before the play position. While live mode is on and the earliest cue is after the play position, Delta MUST show the remaining time until that cue as hours, minutes, seconds, and frames with a leading minus. In next mode the latest cue MUST show an empty delta. Editing an empty delta MUST NOT move the cue.
 
 #### Scenario: The first cue
 - **WHEN** a cue is the earliest cue in the song and the mode is prev
@@ -271,7 +287,7 @@ In prev mode the earliest cue MUST show an empty delta while live mode is off, a
 
 #### Scenario: The earliest cue counts down
 - **WHEN** live mode is on, the earliest cue is at 4 seconds, and the play position is 1 second
-- **THEN** its Delta shows -3.0s
+- **THEN** its Delta shows -03:00
 
 #### Scenario: The earliest cue has been reached
 - **WHEN** live mode is on, the earliest cue is at 4 seconds, and the play position is 4 seconds
@@ -407,7 +423,7 @@ A cue that has not reached the play position MUST keep its countdown in Delta wh
 
 #### Scenario: The next cue still counts down
 - **WHEN** live mode is on, a cue at 10 seconds has fade 4, the play position is 12 seconds, and the next cue is at 20 seconds
-- **THEN** the cue at 20 seconds shows -8.0s in Delta and 20.000 in Zeit, and the cue at 10 seconds shows its cue time
+- **THEN** the cue at 20 seconds shows -08:00 in Delta and 00:00:20:00 in Zeit, and the cue at 10 seconds shows its cue time
 
 ### Requirement: A fade bar needs a positive fade
 A cue with an empty fade, a fade of zero, or a fade that is not a number MUST show no bar. Live mode off MUST show no bar. Delay MUST NOT move the start of the bar or change its length.
@@ -468,15 +484,15 @@ The toolbar MUST show a settings gear and MUST NOT show Framerate or Syntax. The
 - **THEN** the project syntax is unchanged
 
 ### Requirement: The delta heading states the direction
-The delta heading MUST show `Δ prev` or `Δ next`. Hovering it in prev mode MUST show `Seconds after the previous cue`. Hovering it in next mode MUST show `Seconds before the next cue`. Activating the heading MUST switch the mode.
+The delta heading MUST show `Δ prev` or `Δ next`. Hovering it in prev mode MUST show `Time after the previous cue`. Hovering it in next mode MUST show `Time before the next cue`. Activating the heading MUST switch the mode.
 
 #### Scenario: Prev is labeled
 - **WHEN** the cue list is open
-- **THEN** the delta heading shows Δ prev, and hovering it shows Seconds after the previous cue
+- **THEN** the delta heading shows Δ prev, and hovering it shows Time after the previous cue
 
 #### Scenario: Next is labeled
 - **WHEN** the user activates the delta heading
-- **THEN** the heading shows Δ next, and hovering it shows Seconds before the next cue
+- **THEN** the heading shows Δ next, and hovering it shows Time before the next cue
 
 ### Requirement: The cue list UI is English
 Every visible label, heading, tooltip, and undo name in the cue list MUST be English.
@@ -501,22 +517,11 @@ The user MUST be able to drag any column heading to another place. The list MUST
 - **THEN** Name sits in that place
 
 ### Requirement: A live countdown uses the executor color
-While live mode shows a countdown, that text MUST use the executor's track color when the color is set.
+While live mode shows a countdown, the Delta cell MUST show a bar that fills from the right. The bar MUST use the cue's track color, or the executor color when the track has none. The countdown text MUST use the normal text color.
 
 #### Scenario: The countdown uses the executor color
-- **WHEN** live mode shows a countdown and the executor track color is set
-- **THEN** the countdown text uses that color
-
-### Requirement: The selected track sets the executor color
-An action on the selected track MUST set the executor color. A track inside a folder MUST set that folder's track color. The folder track MUST set its own color. A track outside a folder MUST set its own track color and MUST NOT rewrite a marker name.
-
-#### Scenario: A child track sets the folder
-- **WHEN** the selected track is "Drums" under "Main" and the user sets the color to blue
-- **THEN** the Main folder track color is blue
-
-#### Scenario: A track outside a folder keeps the markers
-- **WHEN** the selected track is not an executor and the user sets its color
-- **THEN** that track's color changes and every marker name stays unchanged
+- **WHEN** live mode shows a countdown and the track has no color and the executor color is set
+- **THEN** the bar uses the executor color and the countdown text uses the normal text color
 
 ### Requirement: The executor column names the track
 The Executor column MUST show the executor name. When the cue sits on a child track, that name MUST be the executor, a slash, and the track name. A cue on the executor track MUST show only the executor name.
@@ -583,7 +588,7 @@ Live MUST be a button labeled Live with an icon beside the word and no checkbox,
 - **THEN** the toolbar does not show Rename
 
 ### Requirement: The toolbar groups its controls
-The toolbar MUST separate three groups with a vertical line: search with the filter, the layout icons, and Live. It MUST NOT show a name field, Interval, or Rename.
+The toolbar MUST separate three groups with a vertical line: search with the filter, the layout icons, and Live with Jump. It MUST NOT show a name field, Interval, or Rename.
 
 #### Scenario: A line follows the filter
 - **WHEN** the cue list is open
@@ -595,10 +600,10 @@ The toolbar MUST separate three groups with a vertical line: search with the fil
 
 #### Scenario: A line follows Live
 - **WHEN** the cue list is open
-- **THEN** Live is the last group and no name field follows it
+- **THEN** Jump follows Live in the last group and no name field follows Jump
 
 ### Requirement: The cue list toolbar stays on one row
-From the left, the toolbar MUST show Search, the filter icon, List, Side by side, Tabs, and Live. The toolbar MUST NOT show Select all, Clear selection, a name field, Interval, or Rename. The settings gear MUST be the last control and MUST sit at the right edge of that row.
+From the left, the toolbar MUST show Search, the filter icon, List, Side by side, Tabs, Live, and Jump. The toolbar MUST NOT show Select all, Clear selection, a name field, Interval, or Rename. The settings gear MUST be the last control and MUST sit at the right edge of that row.
 
 #### Scenario: The gear sits at the right edge
 - **WHEN** the cue list is open
@@ -607,6 +612,10 @@ From the left, the toolbar MUST show Search, the filter icon, List, Side by side
 #### Scenario: Rename sits with the name fields
 - **WHEN** the cue list is open
 - **THEN** the toolbar does not show a name field, Interval, or Rename
+
+#### Scenario: Jump follows Live
+- **WHEN** the cue list is open
+- **THEN** Jump is immediately after Live
 
 ### Requirement: The Executor cell opens one color menu
 Clicking an Executor cell MUST open one menu. That menu MUST contain one control for the executor color and MUST NOT contain a separate control for each cue of that executor. Setting the executor control MUST set the folder track color and MUST NOT rewrite a marker name.
@@ -676,11 +685,15 @@ A click on a cue MUST select that cue and clear every other selection. The click
 - **THEN** no column is a checkbox
 
 ### Requirement: Shift-click extends the selection
-Shift-click MUST select every visible cue from the last plain click to the clicked cue, in the order shown, and MUST keep that range selected. It MUST NOT start editing a field.
+Shift-click MUST select every visible cue from the range start to the clicked cue, in the order shown, and MUST keep that range selected. The range start is the cue of the last plain click, or the first shown cue after Command-A. When nothing is shown, the next shift-click MUST select only the clicked cue. Shift-click MUST NOT start editing a field.
 
 #### Scenario: Shift-click takes the rows between
 - **WHEN** the user clicks the cue at 2 seconds and shift-clicks the cue at 8 seconds
 - **THEN** every visible cue from 2 seconds through 8 seconds is selected
+
+#### Scenario: Shift-click after Command-A starts at the top
+- **WHEN** the user presses Command-A and then shift-clicks the third shown cue
+- **THEN** the selection is the first shown cue through that third cue
 
 ### Requirement: Command-click toggles one cue
 Command-click MUST add the clicked cue when it is not selected and remove it when it is selected. Other selected cues MUST stay selected. It MUST NOT start editing a field.
@@ -715,17 +728,6 @@ When the clicked cue is selected and more than one cue is selected, the menu col
 - **WHEN** two cues are selected and the user sets blue from the menu of a cue that is not selected
 - **THEN** only that cue's row is tinted blue and the two selected cues are unchanged
 
-### Requirement: The menu renames the same cues
-When more than one cue is selected and the clicked cue is among them, the menu MUST show Name, Interval, and Rename. Otherwise the menu MUST NOT show those fields. Rename MUST use the existing rename rules and MUST apply to every selected cue.
-
-#### Scenario: One cue has no rename fields
-- **WHEN** one cue is selected and the user opens its menu
-- **THEN** the menu does not show Name, Interval, or Rename
-
-#### Scenario: Rename from the menu counts up
-- **WHEN** six cues are selected, the interval in the menu is empty, and the user renames them to "Bump 1"
-- **THEN** the cue names in time order are "Bump 1" through "Bump 6"
-
 ### Requirement: The toolbar leaves rename off the row
 The toolbar MUST NOT show Name, Interval, or Rename.
 
@@ -752,15 +754,19 @@ A cell MUST show its text without an input until that field is edited. A plain c
 - **THEN** the name field is being edited
 
 ### Requirement: The menu adds a cue above or below
-The menu MUST offer Add above and Add below. Each MUST create one cue on the clicked cue's track with an empty cue number, cue name, command, fade, and delay, and MUST create one marker for it. Add above MUST place it halfway to the previous visible cue, or one second earlier when none is earlier. Add below MUST place it halfway to the next visible cue, or one second later. The new marker id MUST NOT be copied into the cue number. Other marker names MUST stay unchanged.
+The menu MUST offer Add above and Add below. Each MUST create one cue on the clicked cue's track, with one marker, using the executor numbering rules. Command, fade, and delay MUST be empty. Add above MUST place it halfway to the previous visible cue, or one second earlier when none is earlier. Add below MUST place it halfway to the next visible cue, or one second later. The new marker id MUST NOT be copied into the cue number. Other marker names MUST stay unchanged.
 
 #### Scenario: Add above sits between two cues
-- **WHEN** cues are at 2 seconds and 8 seconds and the user adds above the cue at 8 seconds
-- **THEN** a new empty cue is at 5 seconds on that same track
+- **WHEN** cues at 2 seconds and 8 seconds have no numbered cue number and the user adds above the cue at 8 seconds
+- **THEN** a new cue is at 5 seconds on that same track, its cue number is 1, and its cue name is "Cue 1"
 
 #### Scenario: Add below the last cue
-- **WHEN** the last cue is at 8 seconds and the user adds below it
-- **THEN** a new empty cue is at 9 seconds
+- **WHEN** the last cue is at 8 seconds, the executor has no numbered cue, and the user adds below it
+- **THEN** a new cue is at 9 seconds, its cue number is 1, and its cue name is "Cue 1"
+
+#### Scenario: Add above takes the slot between 2 and 3
+- **WHEN** one executor has cue 2 at 2 seconds and cue 3 at 8 seconds and the user adds above the cue at 8 seconds
+- **THEN** the new cue is at 5 seconds, its cue number is 2.1, and its cue name is "Cue 2.1"
 
 ### Requirement: The menu deletes the cue
 The menu MUST offer Delete. Delete MUST ask in English whether to delete this cue, or these cues when more than one would be removed, and MUST remove them only after confirmation. When the clicked cue is selected and more than one cue is selected, Delete MUST remove every selected cue. When the clicked cue is not selected, Delete MUST remove only that cue. Delete MUST NOT rewrite the names of the cues that remain.
@@ -777,9 +783,717 @@ The menu MUST offer Delete. Delete MUST ask in English whether to delete this cu
 - **WHEN** three cues are selected and the user deletes from the menu of one of them and confirms
 - **THEN** all three cues are gone
 
-### Requirement: The menu separates its groups
-The menu MUST draw a horizontal separator between adding a cue and Delete, between Delete and the color controls, and between the color controls and the rename fields when those fields are shown.
+### Requirement: The toolbar explains the syntax
+The toolbar MUST show a Help icon immediately left of the settings gear, with a vertical line between them. The settings gear MUST stay the rightmost control. Opening Help MUST show that test 1 counts up, that test 1x2 repeats a block of names, that a slash sets the step, and that 11x2/0.5 and 11.2 x4/0.2 repeat a block of numbers. The row menu MUST NOT show Help.
 
-#### Scenario: A multi-selection shows three separators
+#### Scenario: Help sits left of settings
+- **WHEN** the cue list is open
+- **THEN** Help is left of the settings gear and a vertical line separates them
+
+#### Scenario: Help shows both syntaxes
+- **WHEN** the user opens Help
+- **THEN** it shows test 1, test 1x2, 11x2/0.5, and 11.2 x4/0.2
+
+### Requirement: Renumber does not change a rename
+A rename MUST keep its current rules. A renumber syntax MUST NOT change the names a rename writes.
+
+#### Scenario: A renumber syntax still renames by one
+- **WHEN** six cues are selected and the user renames them to "Bump 1"
+- **THEN** the cue names in time order are "Bump 1", "Bump 2", "Bump 3", "Bump 4", "Bump 5", and "Bump 6"
+
+### Requirement: Renumbering uses the same cues as rename
+Renumber MUST apply to the same cues a rename from the Name cell of that cue would, and to no other cue.
+
+#### Scenario: A cue outside the selection stays
+- **WHEN** two cues are selected, a third cue is not, and the user renumbers from the Cue cell of one selected cue
+- **THEN** the third cue number is unchanged
+
+#### Scenario: A cue outside the selection is renumbered alone
+- **WHEN** two cues are selected and the user renumbers from the Cue cell of a cue that is not selected
+- **THEN** the two selected cue numbers are unchanged
+
+### Requirement: Renumbering follows time
+Renumber MUST take its cues in time order. The syntax MUST supply the start, and the earliest cue MUST receive that start.
+
+#### Scenario: The earlier cue receives the start
+- **WHEN** the selected cues are at 10 seconds and at 2 seconds and the user renumbers them with "11"
+- **THEN** the cue at 2 seconds has cue number 11 and the cue at 10 seconds has cue number 12
+
+### Requirement: Renumbering leaves the other fields
+Renumber MUST NOT change a cue name, command, fade, delay, color, or marker id.
+
+#### Scenario: The name stays while the number counts
+- **WHEN** two selected cues are named "hit" and "lamp" and the user renumbers them with "11"
+- **THEN** the names are still "hit" and "lamp", the marker ids are unchanged, and the cue numbers in time order are 11 and 12
+
+### Requirement: A plain start counts by one
+A renumber whose text is a whole or decimal number MUST count by 1 from that number. A whole result MUST be written with no decimal point. Any other result MUST be written as the exact decimal sum, with trailing zeros omitted.
+
+#### Scenario: Six cues count from 1
+- **WHEN** six cues are selected and the user renumbers them with "1"
+- **THEN** the cue numbers in time order are 1, 2, 3, 4, 5, and 6
+
+### Requirement: A slash sets the step
+A renumber whose text is a number, a slash, and a step of at least 0.01 MUST add that step for each following cue. A whole result MUST be written with no decimal point. Any other result MUST be written as the exact decimal sum, with trailing zeros omitted.
+
+#### Scenario: Hundredths from 1
+- **WHEN** six cues are selected and the user renumbers them with "1/0.01"
+- **THEN** the cue numbers in time order are 1, 1.01, 1.02, 1.03, 1.04, and 1.05
+
+#### Scenario: Tenths cross a whole number
+- **WHEN** three cues are selected and the user renumbers them with "1.5/0.5"
+- **THEN** the cue numbers in time order are 1.5, 2, and 2.5
+
+### Requirement: An x repeats a block of steps
+A renumber whose text is a start, x, a whole number N of at least 1, a slash, and a step of at least 0.01 MUST write N values spaced by that step and then start again. Spaces around the x MUST be allowed. A missing step MUST count as 1. A whole result MUST be written with no decimal point. Any other result MUST be written as the exact decimal sum, with trailing zeros omitted.
+
+#### Scenario: Two halves from 11
+- **WHEN** two cues are selected and the user renumbers them with "11x2/0.5"
+- **THEN** the cue numbers in time order are 11 and 11.5
+
+#### Scenario: Four steps from 11.2
+- **WHEN** four cues are selected and the user renumbers them with "11.2 x4/0.2"
+- **THEN** the cue numbers in time order are 11.2, 11.4, 11.6, and 11.8
+
+#### Scenario: A block of four repeats
+- **WHEN** six cues are selected and the user renumbers them with "11.2 x4/0.2"
+- **THEN** the cue numbers in time order are 11.2, 11.4, 11.6, 11.8, 11.2, and 11.4
+
+### Requirement: A rejected renumber syntax changes nothing
+A step below 0.01, a step of zero, a negative step, or a syntax that is not a number MUST leave every selected cue number unchanged.
+
+#### Scenario: A thousandth is rejected
+- **WHEN** six cues are selected and the user renumbers them with "1/0.009"
+- **THEN** every selected cue number is unchanged
+
+#### Scenario: Zero is rejected
+- **WHEN** six cues are selected and the user renumbers them with "1/0"
+- **THEN** every selected cue number is unchanged
+
+#### Scenario: A negative step is rejected
+- **WHEN** six cues are selected and the user renumbers them with "1/-1"
+- **THEN** every selected cue number is unchanged
+
+#### Scenario: A word is rejected
+- **WHEN** six cues are selected and the user renumbers them with "abc"
+- **THEN** every selected cue number is unchanged
+
+### Requirement: The Cue column counts across the selection
+When more than one cue is selected and the edited cue is among them, a Cue edit MUST number every selected cue from the typed syntax, including the first, in time order. A comma in a number MUST be read as a point. `X` MUST be read as `x`. The undo MUST be TCM Number. The row menu MUST NOT show Renumber.
+
+#### Scenario: Four cues count from 1
+- **WHEN** four cues are selected, the edited cue is among them, and the user types 1 into the Cue cell
+- **THEN** the cue numbers in time order are 1, 2, 3, and 4
+
+#### Scenario: Time order wins over click order
+- **WHEN** the selected cues are at 10 seconds and at 2 seconds, and the user types 1 into the Cue cell of either
+- **THEN** the cue at 2 seconds has cue number 1 and the cue at 10 seconds has cue number 2
+
+#### Scenario: A slash sets the step from the cell
+- **WHEN** four cues are selected and the user types 1/0.5 into the Cue cell
+- **THEN** the cue numbers in time order are 1, 1.5, 2, and 2.5
+
+#### Scenario: A comma sets the same step
+- **WHEN** four cues are selected and the user types 1/0,5 into the Cue cell
+- **THEN** the cue numbers in time order are 1, 1.5, 2, and 2.5
+
+#### Scenario: A step without a block counts straight through
+- **WHEN** four cues are selected and the user types 5.2/0.2 into the Cue cell
+- **THEN** the cue numbers in time order are 5.2, 5.4, 5.6, and 5.8
+
+#### Scenario: A block without a step uses 1
+- **WHEN** four cues are selected and the user types 5.2x2 into the Cue cell
+- **THEN** the cue numbers in time order are 5.2, 6.2, 5.2, and 6.2
+
+#### Scenario: A capital X is the same block
+- **WHEN** four cues are selected and the user types 5.2X2 into the Cue cell
+- **THEN** the cue numbers in time order are 5.2, 6.2, 5.2, and 6.2
+
+#### Scenario: A block repeats from the cell
+- **WHEN** four cues are selected and the user types 11.2 x4/0.2 into the Cue cell
+- **THEN** the cue numbers in time order are 11.2, 11.4, 11.6, and 11.8
+
+#### Scenario: The row menu has no Renumber
+- **WHEN** the user opens a cue menu
+- **THEN** the menu does not show Renumber
+
+### Requirement: A lone Cue edit keeps one cue
+When only one cue is selected, or the edited cue is not selected, a Cue edit MUST change only that cue's number.
+
+#### Scenario: One cue keeps its typed number
+- **WHEN** one cue is selected and the user types 5 into its Cue cell
+- **THEN** that cue number is 5 and no other cue number changes
+
+### Requirement: A repeated cue number shows a warning
+When a cue has a non-empty cue number that appears on at least one other cue of the same executor, the Cue cell MUST show a warning icon while that cell is not being edited. An empty cue number MUST NOT count as a repeated number. Cues on another executor with the same number MUST NOT count.
+
+#### Scenario: Same number on one executor
+- **WHEN** two cues on executor Main both have cue number 1
+- **THEN** each Cue cell shows the warning icon
+
+#### Scenario: Empty is not a duplicate
+- **WHEN** two cues on executor Main both have an empty cue number
+- **THEN** neither tooltip says that a cue number also appears on this executor
+
+#### Scenario: Another executor does not count
+- **WHEN** a cue on Main has cue number 1 and a cue on Wash has cue number 1
+- **THEN** neither Cue cell shows the warning icon for that number alone
+
+### Requirement: The warning lists the other times
+Hovering the warning icon of a repeated cue number MUST say that this cue number also appears on this executor, and MUST list every other time of a cue on the same executor with the same cue number. The hovered cue's own time MUST NOT appear. Times MUST use the same hours, minutes, seconds, and frames form as the Time column.
+
+#### Scenario: Two other calls
+- **WHEN** three Main cues at 2.000, 5.000, and 8.000 all have cue number 1, and the user hovers the warning on the cue at 5.000
+- **THEN** the tooltip is "Cue number 1 also appears on this executor at 00:00:02:00 and 00:00:08:00"
+
+### Requirement: A duplicate cue lists other times as a clock
+The duplicate-cue tooltip MUST name each other time as hours, minutes, seconds, and frames.
+
+#### Scenario: Two other calls use the clock
+- **WHEN** the other times are 2 seconds and 8 seconds
+- **THEN** the tooltip includes 00:00:02:00 and 00:00:08:00
+
+### Requirement: Executor headers show the executor color
+Side by side and Tabs MUST show a Track column and MUST NOT show the executor name in that column. The cell MUST name only the child track and MUST use only the track color. Each executor header MUST use that executor's color. In side by side the header MUST fill the column width. A tab MUST use its executor's color.
+
+#### Scenario: Side by side fills the header
+- **WHEN** the layout is side by side and an executor has a color
+- **THEN** that column's header is filled with the executor color across its width and the table shows the child track without the executor name
+
+#### Scenario: A tab uses the executor color
+- **WHEN** the layout is tabs and an executor has a color
+- **THEN** that tab uses the executor color and the table shows the child track without the executor name
+
+### Requirement: A row jumps to its cue
+Every cue row MUST start with a Jump to cue triangle. Activating it MUST move the edit cursor to that cue's time and MUST seek playback there while playback is running. The cue itself MUST stay where it is. The triangle on the last played cue MUST use the playhead color. Every other triangle MUST keep the idle color.
+
+#### Scenario: Jump seeks the cue
+- **WHEN** the user activates Jump to cue on a cue at 10 seconds while playback is running
+- **THEN** playback seeks to 10 seconds and the cue stays at 10 seconds
+
+#### Scenario: The last played triangle takes the playhead color
+- **WHEN** a cue is the last played cue
+- **THEN** its Jump to cue triangle uses the playhead color and the other triangles do not
+
+### Requirement: A passed cue is muted
+While live mode is on, a cue before the play position that is not the current cue MUST draw its text in the muted color. The current cue and later cues MUST keep the normal text color.
+
+#### Scenario: An earlier cue is muted
+- **WHEN** live mode is on, one cue is before the play position, and a later cue is the current cue
+- **THEN** the earlier cue's text is muted and the current cue's text is not
+
+### Requirement: The current cue is distinct from the selection
+The last played cue MUST be drawn as a frame around its row in the playhead color. The row MUST NOT be filled with the playhead color. A selected row MUST keep the selection color. The Time cell and the Delta cell of the last played cue MUST use the play color whether or not live mode is on. A cue color MUST start at the Cue column and MUST NOT tint Time, Delta, or Executor.
+
+#### Scenario: The playhead is not the selection
+- **WHEN** the play cursor color is the same as the selection color and that cue is the last played cue
+- **THEN** the row is outlined in a color that is not the selection color and the row fill is not the playhead color
+
+#### Scenario: Live mode marks time and delta
+- **WHEN** live mode is on and a colored cue is the last played cue
+- **THEN** its Time and Delta cells use the play color and its Cue cell keeps the cue color
+
+#### Scenario: Time and delta stay marked with live mode off
+- **WHEN** live mode is off and a cue is the last played cue
+- **THEN** its Time and Delta cells use the play color
+
+### Requirement: Jump is an icon switch
+Jump MUST show its icon and the word Jump, and MUST look armed while jump mode is on. Activating it MUST toggle jump mode. The cue list MUST open with jump mode off.
+
+#### Scenario: Jump is an icon
+- **WHEN** the cue list is open and jump mode is off
+- **THEN** the Jump control shows an icon and the word Jump, shows no checkbox, and is not armed
+
+#### Scenario: Jump is the switch
+- **WHEN** the user activates the Jump control
+- **THEN** jump mode turns on and the control looks armed
+
+#### Scenario: Turning Jump on stays put
+- **WHEN** playback is at 8 seconds and the user turns jump mode on
+- **THEN** playback stays at 8 seconds
+
+### Requirement: Jump mode follows one cue row
+While jump mode is on, a left click on a cue row MUST move the edit cursor to that cue's time and MUST seek playback there while playback is running. A click MUST jump again when that row is already selected. The click MUST still perform its selection gesture. The cue MUST stay at that time. The marker name and the marker id MUST stay unchanged. A click inside a field that is already in edit mode MUST NOT jump.
+
+#### Scenario: A row click seeks the cue
+- **WHEN** jump mode is on, playback is running, and the user clicks the row of a cue at 10 seconds
+- **THEN** playback seeks to 10 seconds, that cue is selected, and the cue stays at 10 seconds
+
+#### Scenario: A second click seeks again
+- **WHEN** jump mode is on, the row of the cue at 10 seconds is already selected, playback is running, and the user clicks it again
+- **THEN** playback seeks to 10 seconds and the cue stays at 10 seconds
+
+#### Scenario: Shift-click seeks the clicked row
+- **WHEN** jump mode is on, playback is running, and the user shift-clicks the row of a cue at 10 seconds
+- **THEN** playback seeks to 10 seconds and the shifted range stays selected
+
+#### Scenario: A field in edit mode stays put
+- **WHEN** jump mode is on, playback is at 8 seconds, and the user clicks inside the Name field that is already in edit mode
+- **THEN** playback stays at 8 seconds
+
+### Requirement: Jump mode off leaves playback
+While jump mode is off, a left click on a cue row MUST NOT move the play position and MUST NOT rewrite a marker name or a marker id.
+
+#### Scenario: Playback stays
+- **WHEN** jump mode is off, playback is at 8 seconds, and the user clicks the row of a cue at 30 seconds
+- **THEN** playback stays at 8 seconds, that cue is selected, and that marker name and id stay unchanged
+
+### Requirement: The row triangle ignores jump mode
+The Jump to cue triangle MUST move the edit cursor to that cue and MUST seek playback there while playback is running, whether jump mode is on or off.
+
+#### Scenario: The triangle jumps while jump mode is off
+- **WHEN** jump mode is off and the user activates Jump to cue on a cue at 10 seconds while playback is running
+- **THEN** playback seeks to 10 seconds and the cue stays at 10 seconds
+
+#### Scenario: The triangle jumps while jump mode is on
+- **WHEN** jump mode is on and the user activates Jump to cue on a cue at 4 seconds while playback is running
+- **THEN** playback seeks to 4 seconds and the cue stays at 4 seconds
+
+### Requirement: The selected track sets its own color
+An action on the selected track MUST set that track's color. The folder track MUST set the executor color. A child track MUST set that child's color and MUST leave the folder color, the marker names, and the marker colors unchanged. A track outside a folder MUST set its own color and MUST NOT rewrite a marker name.
+
+#### Scenario: The folder sets the executor color
+- **WHEN** the selected track is the Main folder and the user sets the color to blue
+- **THEN** the Main folder track color is blue and the marker names stay unchanged
+
+#### Scenario: A child sets its own color
+- **WHEN** the selected track is Drums under Main and the user sets the color to red
+- **THEN** the Drums track color is red, the Main folder color is unchanged, and every marker name and marker color stays unchanged
+
+#### Scenario: A track outside a folder keeps the markers
+- **WHEN** the selected track is not an executor and the user sets its color
+- **THEN** that track's color changes and every marker name stays unchanged
+
+### Requirement: An idle cue window passes REAPER shortcuts
+While the cue window is focused, no text field is being edited, and no menu is open, a REAPER main shortcut MUST run in REAPER. The cue list MUST NOT use space, Enter, or the arrow keys to move between its controls.
+
+#### Scenario: Space starts and stops playback
+- **WHEN** the cue window is focused, no text field is being edited, no menu is open, and the user presses space
+- **THEN** REAPER starts or stops playback and no cue field changes
+
+#### Scenario: Arrow keys stay with REAPER
+- **WHEN** the cue window is focused, no text field is being edited, no menu is open, and the user presses an arrow key
+- **THEN** the cue list does not move a highlight from one control to another
+
+### Requirement: A cue text field keeps keystrokes
+While the search field or a cue cell is being edited, keystrokes MUST go to that field and MUST NOT run the REAPER shortcut for that key. Escape MUST leave the field.
+
+#### Scenario: Space types into the search field
+- **WHEN** the search field is being edited and the user presses space
+- **THEN** the search text gains a space and playback does not start or stop
+
+#### Scenario: Escape returns the next shortcut to REAPER
+- **WHEN** a cue cell is being edited and the user presses Escape
+- **THEN** the cell stops editing, and the next space press starts or stops playback
+
+### Requirement: An open cue menu keeps keystrokes
+While a cue-list menu is open, keystrokes MUST stay in the menu and MUST NOT run the REAPER shortcut for that key.
+
+#### Scenario: Space does not play while a menu is open
+- **WHEN** a cue-list menu is open and the user presses space
+- **THEN** playback does not start or stop
+
+### Requirement: Command-Backspace deletes the selection from the cue window
+While the cue window is focused and no text field is being edited, Command-Backspace MUST start the same confirmation as the menu Delete action for the selected cues.
+
+#### Scenario: Command-Backspace asks before it removes cues
+- **WHEN** cues are selected, no text field is being edited, and the user presses Command-Backspace
+- **THEN** REAPER asks whether to delete those cues
+
+### Requirement: The same frame on one executor is an error
+Two or more cues on one executor whose times show the same hours, minutes, seconds, and frames MUST be one error. The clock MUST use the project frame rate, and an unset rate MUST use 30. A different frame, another executor, or an empty executor MUST NOT be that error. The cues MUST stay stored and the window MUST stay open.
+
+#### Scenario: Two cues share a frame
+- **WHEN** two cues on executor Main are at 1.000 seconds and 1.020 seconds and the frame rate is 25
+- **THEN** those cues are one time error at 00:00:01:00 and both cues stay stored
+
+#### Scenario: The next frame is separate
+- **WHEN** one Main cue is at 1.000 seconds, another Main cue is at 1.040 seconds, and the frame rate is 25
+- **THEN** there is no time error
+
+#### Scenario: Another executor does not count
+- **WHEN** a Main cue and a Wash cue are both at 1.000 seconds
+- **THEN** there is no time error
+
+#### Scenario: An empty executor does not count
+- **WHEN** two cues with an empty executor are both at 1.000 seconds
+- **THEN** there is no time error
+
+#### Scenario: Child tracks share the executor
+- **WHEN** two cues on different child tracks of Main show the same clock
+- **THEN** those cues are one time error
+
+### Requirement: The toolbar shows a time clash
+While at least one time error exists, the toolbar MUST show a warning control immediately left of Help. Hovering it MUST show Time clash. Help MUST stay immediately left of the settings gear, and the gear MUST stay the rightmost control. With no time error, that control MUST be absent. Search, either filter, and the layout MUST NOT hide a time error.
+
+#### Scenario: The warning sits left of Help
+- **WHEN** a time error exists and the cue list is open
+- **THEN** the warning control is immediately left of Help, Help is immediately left of the settings gear, and the gear is the rightmost control
+
+#### Scenario: No error hides the control
+- **WHEN** no two cues on one executor share a frame
+- **THEN** the toolbar does not show the time-clash control
+
+#### Scenario: A hidden cue still counts
+- **WHEN** search hides both cues of a time error
+- **THEN** the toolbar still shows the time-clash control
+
+### Requirement: Choosing a time clash jumps there
+Opening the control MUST list each time error once, as the executor name, a space, and the clock. More than two cues on that frame MUST stay one entry. Entries MUST be in time order, and a shared time MUST be ordered by executor name. Choosing an entry MUST move the edit cursor to the earliest cue in that error and MUST seek playback there while playback is running. Every cue MUST stay at its time.
+
+#### Scenario: Three cues are one entry
+- **WHEN** three Main cues show 00:00:01:00 and the user opens the time-clash control
+- **THEN** the list contains one entry, Main 00:00:01:00
+
+#### Scenario: Two executors share a frame
+- **WHEN** Wash and Main each have a time error at 00:00:02:00 and the user opens the control
+- **THEN** the entries are Main 00:00:02:00 and then Wash 00:00:02:00
+
+#### Scenario: Jump seeks the earliest cue
+- **WHEN** the clashing cues are at 1.000 seconds and 1.020 seconds, playback is running, and the user chooses that entry
+- **THEN** playback seeks to 1.000 seconds and both cues stay at their times
+
+### Requirement: A lone Cue edit accepts only a number
+When only one cue is selected, or the edited cue is not selected, the Cue cell MUST accept only an empty value, a non-negative number with at most three digits after the separator, or that number with a trailing separator and no further digits. A point or a comma is the separator. Any other character, a second separator, and a fourth decimal digit MUST NOT appear.
+
+#### Scenario: Three decimal digits stay
+- **WHEN** the user types 12.345 into a lone Cue cell
+- **THEN** the cell shows 12.345
+
+#### Scenario: A comma can be typed
+- **WHEN** the user types 2,5 into a lone Cue cell
+- **THEN** the cell shows 2,5 while it is being edited
+
+#### Scenario: A trailing separator can be typed
+- **WHEN** the user types 2. into an empty lone Cue cell
+- **THEN** the cell shows 2.
+
+#### Scenario: A letter does not appear
+- **WHEN** the user types a into an empty lone Cue cell
+- **THEN** the cell stays empty
+
+#### Scenario: A fourth decimal digit does not appear
+- **WHEN** a lone Cue cell shows 1.001 and the user types another digit
+- **THEN** the cell still shows 1.001
+
+#### Scenario: A slash does not appear on one cue
+- **WHEN** one cue is selected and the user types a slash into its Cue cell
+- **THEN** the slash does not appear
+
+### Requirement: A lone Cue commit stores a point
+A commit of a lone Cue edit MUST store an empty value as empty. A number MUST be stored with a point, with no leading zeros, no trailing separator, and no trailing zeros. A whole number MUST have no decimal point. A commit that is not empty and not a number MUST leave the stored cue number unchanged, and the cell MUST then show that stored value.
+
+#### Scenario: A comma is stored as a point
+- **WHEN** the user commits 2,50 in a lone Cue cell
+- **THEN** the stored cue number is 2.5
+
+#### Scenario: A trailing separator stores the whole number
+- **WHEN** the user commits 2. in a lone Cue cell
+- **THEN** the stored cue number is 2
+
+#### Scenario: Leading zeros are dropped
+- **WHEN** the user commits 02 in a lone Cue cell
+- **THEN** the stored cue number is 2
+
+#### Scenario: A lone separator leaves the stored number
+- **WHEN** the stored cue number is 4 and the user commits a lone separator
+- **THEN** the stored cue number is still 4 and the cell shows 4
+
+### Requirement: Fade and Delay accept only a number
+The Fade cell and the Delay cell MUST accept only an empty value, a non-negative number with at most two digits after the separator, or that number with a trailing separator and no further digits. This MUST hold when one cue is edited and when several cues are selected. A point or a comma is the separator. Any other character, a second separator, and a third decimal digit MUST NOT appear.
+
+#### Scenario: Two decimal digits stay in Fade
+- **WHEN** the user types 1.25 into Fade
+- **THEN** the cell shows 1.25
+
+#### Scenario: A third decimal digit does not appear
+- **WHEN** Fade shows 1.25 and the user types another digit
+- **THEN** the cell still shows 1.25
+
+#### Scenario: Fade rejects a letter
+- **WHEN** the user types a into an empty Fade cell
+- **THEN** the cell stays empty
+
+#### Scenario: Fade rejects a minus
+- **WHEN** the user types a minus into an empty Fade cell
+- **THEN** the cell stays empty
+
+#### Scenario: A second separator does not appear
+- **WHEN** Fade shows 1.2 and the user types another point
+- **THEN** the cell still shows 1.2
+
+#### Scenario: Delay uses the same rule
+- **WHEN** the user types 0,5 into Delay
+- **THEN** the cell shows 0,5 while it is being edited
+
+### Requirement: A fade or delay commit stores a point
+A commit of Fade or Delay MUST store an empty value as empty and MUST clear that field. A number MUST be stored with a point, with no leading zeros, no trailing separator, and no trailing zeros. A whole number MUST have no decimal point. A commit that is not empty and not a number MUST leave the stored value unchanged, and the cell MUST then show that stored value. The same value MUST be written to every selected cue when several cues are selected.
+
+#### Scenario: Fade 2,50 is stored as 2.5
+- **WHEN** the user commits 2,50 in Fade on a cue whose marker name is `{Main}`
+- **THEN** that marker name includes `[fade=2.5]`
+
+#### Scenario: A whole fade has no point
+- **WHEN** the user commits 2.00 in Fade on a cue whose marker name is `{Main}`
+- **THEN** that marker name includes `[fade=2]`
+
+#### Scenario: An empty fade clears it
+- **WHEN** the user clears Fade on a cue whose marker name is `{Main} [fade=2]`
+- **THEN** the marker name is `{Main}`
+
+#### Scenario: asdf stays until a number replaces it
+- **WHEN** Fade shows asdf and the user leaves the cell without a number
+- **THEN** the stored fade is still asdf and the cell shows asdf
+
+#### Scenario: Clearing asdf removes it
+- **WHEN** Fade shows asdf and the user clears Fade
+- **THEN** the stored fade is empty
+
+#### Scenario: One delay for two cues
+- **WHEN** two cues are selected and the user commits 0,5 in Delay
+- **THEN** both markers include `[delay=0.5]`
+
+### Requirement: A selection Cue edit accepts numbering syntax
+When more than one cue is selected and the edited cue is among them, the Cue cell MUST accept empty or numbering syntax: a number of at most three decimal digits, an optional `x` or `X` with a whole block, and an optional slash with a step of that same form. Spaces around `x`, `X`, and the slash are part of that syntax. A trailing separator MUST be accepted while editing. A point or a comma is the separator. Any other character MUST NOT appear.
+
+#### Scenario: A slash step can be typed
+- **WHEN** four cues are selected and the user types 1/0.5 into the Cue cell
+- **THEN** the cell shows 1/0.5
+
+#### Scenario: A comma step can be typed
+- **WHEN** four cues are selected and the user types 1/0,5 into the Cue cell
+- **THEN** the cell shows 1/0,5 while it is being edited
+
+#### Scenario: A block can be typed
+- **WHEN** four cues are selected and the user types 5.2x2 into the Cue cell
+- **THEN** the cell shows 5.2x2
+
+#### Scenario: A letter does not appear in a selection
+- **WHEN** four cues are selected and the user types H into the Cue cell
+- **THEN** the cell does not show H
+
+#### Scenario: A fourth decimal digit does not appear in a selection
+- **WHEN** several cues are selected, the Cue cell shows 1.001, and the user types another digit
+- **THEN** the cell still shows 1.001
+
+### Requirement: A non-number Cue edit changes nothing
+When more than one cue is selected and the edited cue is among them, a Cue edit that is not empty and is not a number or numbering syntax MUST leave every selected cue number unchanged. An empty edit MUST clear those cue numbers.
+
+#### Scenario: Empty clears the selection
+- **WHEN** four cues are selected and the user clears the Cue cell
+- **THEN** every selected cue number is empty
+
+#### Scenario: Letters leave the numbers unchanged
+- **WHEN** four cues are selected, their cue numbers are 1, 2, 3, and 4, and the user types Hit
+- **THEN** the cue numbers stay 1, 2, 3, and 4
+
+### Requirement: A new cue takes the next free whole number
+A cue created on an executor, with no numbered cue on that executor at a later time, MUST get the smallest whole number that is greater than every earlier numbered cue on that executor and is not already used there. With no earlier numbered cue, that number MUST be 1. Numbered cues on every sub-track of the executor count. A numbered cue is one whose cue number is a whole number or a decimal with at most three digits after the point. The stored text MUST have no decimal point.
+
+#### Scenario: The first cue on Main is 1
+- **WHEN** a cue is created on Main and Main has no numbered cue
+- **THEN** the new cue number is 1
+
+#### Scenario: A cue after 4 is 5
+- **WHEN** Main has cue 4 and a cue is created after it
+- **THEN** the new cue number is 5 and cue 4 is unchanged
+
+#### Scenario: A cue after 2.4 is 3
+- **WHEN** the last numbered cue on Main is 2.4 and a cue is created after it
+- **THEN** the new cue number is 3
+
+#### Scenario: A used whole number is skipped
+- **WHEN** Main has cue 3 at 1 second and cue 2.4 at 5 seconds, and a cue is created after 2.4
+- **THEN** the new cue number is 4
+
+#### Scenario: A sub-track shares the executor
+- **WHEN** Main has cue 2 on its Drums sub-track and a cue is created later on its Other sub-track
+- **THEN** the new cue number is 3
+
+#### Scenario: Another executor starts at 1
+- **WHEN** Main has cue 4 and a cue is created on Wash
+- **THEN** the Wash cue number is 1
+
+#### Scenario: A non-numeric cue number is ignored
+- **WHEN** the only cue on Main has cue number Hit and a cue is created after it
+- **THEN** the new cue number is 1
+
+### Requirement: A cue between two numbers takes the first free slot
+A created cue between two numbered cues on the same executor MUST get the smallest free number at the coarsest step that fits strictly between the previous and next number. The steps are 1, then 0.1, then 0.01, then 0.001. The previous number is the greatest numbered value at the latest earlier time. The next number is the smallest numbered value at the earliest later time. When none fits, the cue number MUST stay empty.
+
+#### Scenario: A whole number fits between 2 and 5
+- **WHEN** Main has cue 2 and cue 5 and a cue is created between them
+- **THEN** the new cue number is 3
+
+#### Scenario: The first insert between 2 and 3 is 2.1
+- **WHEN** Main has cue 2 and cue 3 and a cue is created between them
+- **THEN** the new cue number is 2.1
+
+#### Scenario: The next tenth is 2.2
+- **WHEN** Main has cues 2, 2.1, and 3, and a cue is created between 2.1 and 3
+- **THEN** the new cue number is 2.2
+
+#### Scenario: A hundredth fits before 2.1
+- **WHEN** Main has cues 2, 2.1, and 3, and a cue is created between 2 and 2.1
+- **THEN** the new cue number is 2.01
+
+#### Scenario: A thousandth fits before 2.01
+- **WHEN** Main has cues 2, 2.01, and 3, and a cue is created between 2 and 2.01
+- **THEN** the new cue number is 2.001
+
+#### Scenario: The next thousandth is 2.002
+- **WHEN** Main has cue 2 at 3.11 seconds, cue 2.001 at 3.15 seconds, cue 2.01 at 3.20 seconds, cue 2.1 at 3.29 seconds, and cue 3 at 5 seconds, and a cue is created at 3.17 seconds
+- **THEN** the new cue number is 2.002
+
+#### Scenario: No grandMA number fits before 2.001
+- **WHEN** Main has cue 2 and cue 2.001 and a cue is created between them
+- **THEN** the new cue number is empty
+
+#### Scenario: The same earlier time uses its greatest number
+- **WHEN** two Main cues at 2 seconds are numbered 2 and 2.5, the next numbered cue is 4, and a cue is created between those times
+- **THEN** the new cue number is 3
+
+#### Scenario: An out-of-order gap has no number
+- **WHEN** the previous numbered cue is 5, the next numbered cue is 3, and a cue is created between them
+- **THEN** the new cue number is empty
+
+#### Scenario: Another executor does not block the slot
+- **WHEN** Main has cues 2 and 3, Wash has cue 2.1, and a cue is created on Main between 2 and 3
+- **THEN** the new cue number is 2.1
+
+### Requirement: A new numbered cue with no name is named from the number
+When a created cue receives a number and its cue name is empty, the name MUST be the word Cue, one space, and that number. A created cue that receives no number MUST keep an empty name. A whole number MUST be written with no decimal point, and trailing zeros MUST be omitted.
+
+#### Scenario: The first cue is named Cue 1
+- **WHEN** a cue is created on Main and Main has no numbered cue
+- **THEN** the cue name is "Cue 1" and the marker name is `{Main} 1 Cue 1`
+
+#### Scenario: A thousandth keeps three places
+- **WHEN** the assigned number is 2.001 and the new cue has no name
+- **THEN** the cue number is 2.001 and the cue name is "Cue 2.001"
+
+#### Scenario: Trailing zeros are omitted
+- **WHEN** the assigned number falls on 2.1 and the new cue has no name
+- **THEN** the cue number is 2.1 and the cue name is "Cue 2.1"
+
+#### Scenario: No number leaves the name empty
+- **WHEN** a created cue stays without a number
+- **THEN** the cue name is empty
+
+### Requirement: A missing cue number shows its own warning
+A cue with an empty cue number, whose command is neither Off nor Kill, MUST show the warning icon on the Cue cell while that cell is not being edited. The tooltip MUST be exactly "Cue number is missing". Off and Kill with an empty cue number MUST NOT show that icon.
+
+#### Scenario: One empty number warns
+- **WHEN** one Main cue has an empty cue number and an empty command
+- **THEN** its Cue cell shows the warning icon and the tooltip is "Cue number is missing"
+
+#### Scenario: Two empty numbers are not duplicates
+- **WHEN** two Main cues both have an empty cue number and an empty command, and the user hovers either warning
+- **THEN** the tooltip is "Cue number is missing"
+
+#### Scenario: Off stays quiet
+- **WHEN** a Main cue has command Off and an empty cue number
+- **THEN** its Cue cell shows no warning icon
+
+#### Scenario: Kill stays quiet
+- **WHEN** a Main cue has command Kill and an empty cue number
+- **THEN** its Cue cell shows no warning icon
+
+### Requirement: Command-A selects the shown cues
+While the cue window is focused, no text field is being edited, and no menu is open, Command-A MUST select every cue that window is showing and MUST leave every other cue unselected. The window owns that selection, keyed by marker id. Command-A MUST NOT change a marker, a cue field, the play position, or the last-played mark, and MUST NOT add an undo step.
+
+#### Scenario: A filtered list selects the shown cues
+- **WHEN** the list shows two of three cues and the user presses Command-A
+- **THEN** those two cues are selected and the hidden cue is not
+
+#### Scenario: Another tab stays unselected
+- **WHEN** Tabs shows one executor and another executor has cues, and the user presses Command-A
+- **THEN** only the open tab's cues are selected
+
+#### Scenario: An empty list clears the selection
+- **WHEN** the list shows no cues, one cue was selected, and the user presses Command-A
+- **THEN** nothing is selected
+
+#### Scenario: A second press stays selected
+- **WHEN** the shown cues are already selected and the user presses Command-A again
+- **THEN** those same cues stay selected
+
+#### Scenario: A deleted marker is not restored
+- **WHEN** a selected cue's marker was removed outside the window and the user presses Command-A
+- **THEN** that cue is not selected and no marker is recreated
+
+#### Scenario: A row without a marker id is skipped
+- **WHEN** a shown row has no marker id and the user presses Command-A
+- **THEN** that row is not selected and no message is shown
+
+#### Scenario: A negative marker id is selected
+- **WHEN** a shown cue's marker id is negative and the user presses Command-A
+- **THEN** that cue is selected and no message is shown
+
+#### Scenario: Another project is left alone
+- **WHEN** the cue window shows one project and another project tab is open, and the user presses Command-A
+- **THEN** only the shown project's shown cues change selection
+
+#### Scenario: A missing key query does nothing
+- **WHEN** the window cannot query keys and the user presses Command-A
+- **THEN** the selection is unchanged and no message is shown
+
+### Requirement: Command-A leaves a text field alone
+While a text field in the cue window is being edited, Command-A MUST select that field's text and MUST NOT change which cues are selected.
+
+#### Scenario: A name field keeps the cue selection
+- **WHEN** one cue is selected, its name is being edited, and the user presses Command-A
+- **THEN** the name text is selected and that cue stays the only selected cue
+
+### Requirement: Command-A stays in the cue window
+Command-A that selects the shown cues MUST NOT be sent to the REAPER main window. While the cue window is not focused, or a cue menu is open, Command-A MUST NOT change the cue selection.
+
+#### Scenario: Arrange items stay as they were
+- **WHEN** the cue window is focused, no text field is being edited, no menu is open, and the user presses Command-A
+- **THEN** the shown cues are selected and the arrange item selection is unchanged
+
+#### Scenario: A menu ignores Command-A
+- **WHEN** a cue menu is open and the user presses Command-A
+- **THEN** the cue selection is unchanged
+
+#### Scenario: An unfocused window ignores Command-A
+- **WHEN** the cue window is not focused and the user presses Command-A
+- **THEN** the cue selection is unchanged
+
+### Requirement: The Name cell renames the selection
+A cue is keyed by its marker id, and the cue list owns the edit. When more than one cue in the open project is selected and the edited cue is among them, Enter or leaving the Name cell MUST rename every selected cue. Otherwise that edit MUST change only that cue. The row menu MUST NOT show a text field, and opening it MUST NOT write a name. A selection rename is one undo named TCM Rename.
+
+#### Scenario: One cue has no menu field
+- **WHEN** one cue is selected and the user opens its menu
+- **THEN** the menu does not show a text field and that cue's name is unchanged
+
+#### Scenario: Rename from the Name cell counts up
+- **WHEN** six cues are selected and the user enters "Bump 1" in the Name cell of one of them
+- **THEN** the cue names in time order are "Bump 1" through "Bump 6" and the undo is TCM Rename
+
+#### Scenario: A selection menu has no text field
 - **WHEN** several cues are selected and the user opens the menu of one of them
-- **THEN** a separator sits between Add below and Delete, between Delete and the color, and between Clear and Name
+- **THEN** the menu does not show a text field and no cue name changes
+
+#### Scenario: A cue without a marker is skipped
+- **WHEN** a rename includes a cue whose marker id is missing, nil, or negative
+- **THEN** that cue is skipped, the other selected cues are renamed, and the user sees no error
+
+#### Scenario: A name edited outside the window is what the cell shows
+- **WHEN** a cue's marker name is changed outside the cue list
+- **THEN** the next draw shows that name, and a later rename starts from it
+
+#### Scenario: Another project stays
+- **WHEN** cues are renamed in the open project
+- **THEN** cues in another project keep their names
+
+#### Scenario: Duplicate names stay
+- **WHEN** three cues are selected and the user renames them to "Hit" from the Name cell
+- **THEN** every selected cue is named "Hit"
+
+### Requirement: The menu separates add, delete, and color
+The menu MUST draw a horizontal separator between adding a cue and Delete, and between Delete and the color controls. The menu MUST NOT draw a separator for a rename group.
+
+#### Scenario: A selection shows two separators
+- **WHEN** several cues are selected and the user opens the menu of one of them
+- **THEN** a separator sits between Add below and Delete, and between Delete and the color controls

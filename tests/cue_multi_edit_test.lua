@@ -1,19 +1,8 @@
-package.path = "src/?.lua;" .. package.path
-
 local editor = require("cue_editor")
 
-local failures = 0
+local harness = require("harness")
+local fail, eq = harness.fail, harness.eq
 
-local function fail(message)
-	failures = failures + 1
-	io.stderr:write(message .. "\n")
-end
-
-local function eq(actual, expected, message)
-	if actual ~= expected then
-		fail(message .. ": expected " .. string.format("%q", tostring(expected)) .. ", got " .. string.format("%q", tostring(actual)))
-	end
-end
 
 local function same(actual, expected, message)
 	eq(#actual, #expected, message .. " count")
@@ -125,6 +114,12 @@ same(cue_numbers(series(3, "9", "9"), "1.5/0.5"), {
 same(cue_numbers(series(2, "9", "9"), "11x2/0.5"), {
 	"11", "11.5",
 }, "a block of two halves")
+same(cue_numbers(series(4, "9", "9"), "5.2/0.2"), {
+	"5.2", "5.4", "5.6", "5.8",
+}, "a step without a block counts straight through")
+same(cue_numbers(series(4, "9", "9"), "5.2x2"), {
+	"5.2", "6.2", "5.2", "6.2",
+}, "a block without a step uses 1")
 same(cue_numbers(series(4, "9", "9"), "11.2 x4/0.2"), {
 	"11.2", "11.4", "11.6", "11.8",
 }, "four fifths from 11.2")
@@ -159,8 +154,4 @@ same(cue_numbers(series(6, "1", "9"), ""), {
 	"", "", "", "", "", "",
 }, "empty clears the selection")
 
-if failures > 0 then
-	io.stderr:write(failures .. " failed\n")
-	os.exit(1)
-end
-print("ok")
+harness.ok()

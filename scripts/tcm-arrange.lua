@@ -1,39 +1,18 @@
--- Headless arrange helper. Lands existing markers once, hides the ruler marker lane, and follows item positions.
+-- Headless arrange helper. Lands existing markers once, hides the ruler marker lane,
+-- offsets overlapping items, and follows item positions, cue lengths, fade-in handles,
+-- and the cue hover.
 -- No ImGui window.
 
-local function root_dir()
-	local source = debug.getinfo(1, "S").source
-	if source:sub(1, 1) == "@" then
-		source = source:sub(2)
-	end
-	source = source:gsub("\\", "/")
-	local dir = source:match("^(.*)/") or "."
-	for _ = 1, 8 do
-		local candidate = dir .. "/src/script_root.lua"
-		local probe = io.open(candidate, "r")
-		if probe then
-			probe:close()
-			return dofile(candidate)
-		end
-		local parent = dir:match("^(.*)/[^/]+$")
-		if not parent or parent == "" then
-			if dir == "." then
-				break
-			end
-			dir = "."
-		else
-			dir = parent
-		end
-	end
-	return nil
+local source = debug.getinfo(1, "S").source
+if source:sub(1, 1) == "@" then
+	source = source:sub(2)
 end
-
-local root = root_dir()
+source = source:gsub("\\", "/")
+local root = dofile((source:match("^(.*)/") or ".") .. "/bootstrap.lua")
 if not root then
 	reaper.MB("TCM-UI module folder was not found.", "TCM-UI", 0)
 	return
 end
-package.path = root .. "/src/?.lua;" .. package.path
 
 local reaper_host = require("reaper_host")
 local host = reaper_host.new()
@@ -63,13 +42,24 @@ local function hide_marker_lane()
 	end
 end
 
+local function offset_overlapping_items()
+	local command = command_named("Options: Offset overlapping media items vertically")
+	if command and reaper.GetToggleCommandState(command) == 0 then
+		reaper.Main_OnCommand(command, 0)
+	end
+end
+
 reaper.Undo_BeginBlock()
 host.land_markers()
 reaper.Undo_EndBlock("TCM Marker zeigen", -1)
 hide_marker_lane()
+offset_overlapping_items()
 
 local function frame()
+	host.follow_theme_buttons()
 	host.follow_marker_positions()
+	host.follow_cue_items()
+	host.show_cue_hover()
 	reaper.defer(frame)
 end
 

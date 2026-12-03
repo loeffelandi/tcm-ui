@@ -218,12 +218,14 @@ EOF
 write_loader "tcm-cues.lua" "tcm-cues.lua"
 write_loader "tcm-new-cue.lua" "tcm-new-cue.lua"
 write_loader "tcm-track-color.lua" "tcm-track-color.lua"
+write_loader "tcm-executor-mode.lua" "tcm-executor-mode.lua"
 
 cat > "$scripts/tcm-finish-install.lua" <<EOF
 -- One shot from scripts/install.sh. Registers the scripts and opens the cue list.
 local cues = [[$lua_scripts/tcm-cues.lua]]
 local new_cue = [[$lua_scripts/tcm-new-cue.lua]]
 local track_color = [[$lua_scripts/tcm-track-color.lua]]
+local executor_mode = [[$lua_scripts/tcm-executor-mode.lua]]
 local report_path = [[$lua_report]]
 
 local function named_id(command)
@@ -239,6 +241,7 @@ end
 
 reaper.AddRemoveReaScript(true, 0, new_cue, true)
 reaper.AddRemoveReaScript(true, 0, track_color, true)
+reaper.AddRemoveReaScript(true, 0, executor_mode, true)
 local cues_command = reaper.AddRemoveReaScript(true, 0, cues, true)
 local startup_id = named_id(cues_command)
 local startup_ok = false

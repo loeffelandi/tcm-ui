@@ -1,19 +1,8 @@
-package.path = "src/?.lua;" .. package.path
-
 local frames = require("project_frame_rate")
 
-local failures = 0
+local harness = require("harness")
+local fail, eq = harness.fail, harness.eq
 
-local function fail(message)
-	failures = failures + 1
-	io.stderr:write(message .. "\n")
-end
-
-local function eq(actual, expected, message)
-	if actual ~= expected then
-		fail(message .. ": expected " .. tostring(expected) .. ", got " .. tostring(actual))
-	end
-end
 
 local rate_25 = frames.plan(25)
 local rate_30 = frames.plan(30)
@@ -57,8 +46,4 @@ if not script_body:find("TCM Framerate", 1, true) then
 	fail("cue list has no undo name")
 end
 
-if failures > 0 then
-	io.stderr:write(failures .. " failed\n")
-	os.exit(1)
-end
-print("ok")
+harness.ok()

@@ -1,19 +1,8 @@
-package.path = "src/?.lua;" .. package.path
-
 local syntax = require("marker_syntax")
 
-local failures = 0
+local harness = require("harness")
+local fail, eq = harness.fail, harness.eq
 
-local function fail(message)
-	failures = failures + 1
-	io.stderr:write(message .. "\n")
-end
-
-local function eq(actual, expected, message)
-	if actual ~= expected then
-		fail(message .. ": expected " .. string.format("%q", tostring(expected)) .. ", got " .. string.format("%q", tostring(actual)))
-	end
-end
 
 local source = assert(io.open("src/marker_syntax.lua", "r"))
 local body = source:read("*a")
@@ -119,7 +108,4 @@ for _, needle in ipairs({ "Syntax", "grandMA2", "grandMA3", "TCM Syntax" }) do
 	end
 end
 
-if failures > 0 then
-	os.exit(1)
-end
-print("ok")
+harness.ok()

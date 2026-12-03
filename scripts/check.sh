@@ -2,27 +2,38 @@
 set -eu
 cd "$(dirname "$0")/.."
 
-if command -v lua >/dev/null 2>&1; then
-	LUA=lua
-elif command -v lua5.4 >/dev/null 2>&1; then
-	LUA=lua5.4
-else
-	printf '%s\n' "lua was not found" >&2
-	exit 1
+if [ -z "${LUA:-}" ]; then
+	if command -v lua >/dev/null 2>&1; then
+		LUA=lua
+	elif command -v lua5.4 >/dev/null 2>&1; then
+		LUA=lua5.4
+	else
+		printf '%s\n' "lua was not found" >&2
+		exit 1
+	fi
 fi
 
-# Language blocks go below.
-"$LUA" tests/marker_syntax_test.lua
-"$LUA" tests/marker_tracks_test.lua
-"$LUA" tests/timecode_test.lua
-"$LUA" tests/executor_timeline_test.lua
-"$LUA" tests/marker_landing_test.lua
-"$LUA" tests/cue_editor_test.lua
-"$LUA" tests/cue_multi_edit_test.lua
-"$LUA" tests/cue_list_view_test.lua
-"$LUA" tests/cue_list_delta_test.lua
-"$LUA" tests/theme_chrome_test.lua
-"$LUA" tests/cue_color_test.lua
-"$LUA" tests/project_frame_rate_test.lua
-"$LUA" tests/live_fade_bar_test.lua
-"$LUA" tests/syntax_switch_test.lua
+# The filename is arg[1]. A path in the script slot is executed.
+parse_lua() {
+	for f in "$@"; do
+		if [ ! -f "$f" ]; then
+			continue
+		fi
+		if ! "$LUA" -e 'assert(loadfile(arg[1]))' - "$f" < /dev/null; then
+			printf '%s\n' "$f" >&2
+			exit 1
+		fi
+	done
+}
+
+parse_lua src/*.lua scripts/*.lua tests/*.lua tests/fixtures/*.lua
+
+export LUA_PATH="tests/?.lua;src/?.lua;;"
+for f in tests/*_test.lua; do
+	printf '%s\n' "$f"
+	"$LUA" "$f"
+done
+
+if command -v shellcheck >/dev/null 2>&1; then
+	shellcheck scripts/*.sh
+fi

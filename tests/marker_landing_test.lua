@@ -1,20 +1,9 @@
-package.path = "src/?.lua;" .. package.path
-
 local landing = require("marker_landing")
-local mr24 = require("mr24_fixture")
+local mr24 = require("fixtures.mr24")
 
-local failures = 0
+local harness = require("harness")
+local fail, eq = harness.fail, harness.eq
 
-local function fail(message)
-	failures = failures + 1
-	io.stderr:write(message .. "\n")
-end
-
-local function eq(actual, expected, message)
-	if actual ~= expected then
-		fail(message .. ": expected " .. string.format("%q", tostring(expected)) .. ", got " .. string.format("%q", tostring(actual)))
-	end
-end
 
 local source = assert(io.open("src/marker_landing.lua", "r"))
 local body = source:read("*a")
@@ -103,8 +92,4 @@ local length_only = landing.follow({
 })
 eq(#length_only, 0, "length does not move the marker")
 
-if failures > 0 then
-	io.stderr:write(failures .. " failed\n")
-	os.exit(1)
-end
-print("ok")
+harness.ok()

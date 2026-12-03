@@ -1,19 +1,8 @@
-package.path = "src/?.lua;" .. package.path
-
 local chrome = require("theme_chrome")
 
-local failures = 0
+local harness = require("harness")
+local fail, eq = harness.fail, harness.eq
 
-local function fail(message)
-	failures = failures + 1
-	io.stderr:write(message .. "\n")
-end
-
-local function eq(actual, expected, message)
-	if actual ~= expected then
-		fail(message .. ": expected " .. string.format("%q", tostring(expected)) .. ", got " .. string.format("%q", tostring(actual)))
-	end
-end
 
 local function hex(color)
 	return string.format("#%06X", math.floor(color / 256))
@@ -54,6 +43,9 @@ eq(hex(roles.selection_text), "#0A0A0A", "selection text")
 eq(hex(roles.play), "#6CBB89", "play cursor")
 eq(roles.marked % 256, 0x66, "marked row alpha")
 eq(math.floor(roles.marked / 256), math.floor(roles.selection / 256), "marked row is the selection")
+if math.floor(roles.playhead / 256) == math.floor(roles.selection / 256) then
+	fail("the current cue matches the selection")
+end
 
 local red, green, blue = channels(roles.button)
 local hover_red, hover_green, hover_blue = channels(roles.button_hovered)
@@ -107,8 +99,4 @@ for _, path in ipairs({ "scripts/tcm-cues.lua" }) do
 	end
 end
 
-if failures > 0 then
-	io.stderr:write(failures .. " failed\n")
-	os.exit(1)
-end
-print("ok")
+harness.ok()

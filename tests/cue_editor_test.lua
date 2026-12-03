@@ -1,19 +1,8 @@
-package.path = "src/?.lua;" .. package.path
-
 local editor = require("cue_editor")
 
-local failures = 0
+local harness = require("harness")
+local fail, eq = harness.fail, harness.eq
 
-local function fail(message)
-	failures = failures + 1
-	io.stderr:write(message .. "\n")
-end
-
-local function eq(actual, expected, message)
-	if actual ~= expected then
-		fail(message .. ": expected " .. string.format("%q", tostring(expected)) .. ", got " .. string.format("%q", tostring(actual)))
-	end
-end
 
 local source = assert(io.open("src/cue_editor.lua", "r"))
 local body = source:read("*a")
@@ -25,10 +14,12 @@ end
 local created = editor.plan_new({ name = "Drums", folder = "Main" }, 5)
 eq(created.track, "Drums", "new cue track")
 eq(created.time, 5, "new cue time")
-eq(created.marker_name, "{Main}", "new cue marker name")
-eq(created.cue_number, "", "new cue number stays empty")
+eq(created.marker_name, "{Main} 1 Cue 1", "first cue marker name")
+eq(created.cue_number, "1", "first cue number")
+eq(created.fields.cue_name, "Cue 1", "first cue name")
 eq(created.fields.command, "", "new command stays empty")
 eq(created.fields.fade, "", "new fade stays empty")
+eq(created.fields.delay, "", "new delay stays empty")
 
 eq(editor.plan_new(nil, 5), nil, "no selected track")
 
@@ -76,8 +67,58 @@ eq(moved.marker_id, 14, "move keeps the marker id")
 eq(moved.name, "{Main} [fade=2]", "move keeps the name")
 eq(moved.time, 10, "move time")
 
-if failures > 0 then
-	io.stderr:write(failures .. " failed\n")
-	os.exit(1)
+local function on_main(time, cues)
+	return editor.plan_new({ name = "Drums", folder = "Main" }, time, nil, cues)
 end
-print("ok")
+
+local function numbered(time, number, folder)
+	return { time = time, cue_number = number, folder = folder or "Main" }
+end
+
+local after_four = on_main(10, { numbered(1, "4") })
+eq(after_four.cue_number, "5", "a cue after 4 is 5")
+eq(after_four.fields.cue_name, "Cue 5", "a cue after 4 is named Cue 5")
+
+eq(on_main(10, { numbered(1, "2.4") }).cue_number, "3", "a cue after 2.4 is 3")
+eq(on_main(10, { numbered(1, "3"), numbered(5, "2.4") }).cue_number, "4", "a used whole number is skipped")
+
+local shared = editor.plan_new({ name = "Other", folder = "Main" }, 5, nil, { numbered(1, "2") })
+eq(shared.cue_number, "3", "a sub-track shares the executor")
+
+local wash = editor.plan_new({ name = "Spot", folder = "Wash" }, 5, nil, { numbered(1, "4", "Main") })
+eq(wash.cue_number, "1", "another executor starts at 1")
+eq(wash.marker_name, "{Wash} 1 Cue 1", "wash marker name")
+
+eq(on_main(5, { numbered(1, "Hit") }).cue_number, "1", "a non-numeric cue number is ignored")
+
+eq(on_main(4, { numbered(1, "2"), numbered(8, "5") }).cue_number, "3", "a whole number fits between 2 and 5")
+eq(on_main(4, { numbered(1, "2"), numbered(8, "3") }).cue_number, "2.1", "the first insert between 2 and 3 is 2.1")
+eq(on_main(6, { numbered(1, "2"), numbered(4, "2.1"), numbered(8, "3") }).cue_number, "2.2", "the next tenth is 2.2")
+eq(on_main(3, { numbered(1, "2"), numbered(5, "2.1"), numbered(8, "3") }).cue_number, "2.01", "a hundredth fits before 2.1")
+eq(on_main(3, { numbered(1, "2"), numbered(5, "2.01"), numbered(8, "3") }).cue_number, "2.001", "a thousandth fits before 2.01")
+
+local ladder = {
+	numbered(3.11, "2"),
+	numbered(3.15, "2.001"),
+	numbered(3.20, "2.01"),
+	numbered(3.29, "2.1"),
+	numbered(5, "3"),
+}
+local next_thousandth = on_main(3.17, ladder)
+eq(next_thousandth.cue_number, "2.002", "the next thousandth is 2.002")
+eq(next_thousandth.fields.cue_name, "Cue 2.002", "a thousandth keeps three places")
+eq(next_thousandth.marker_name, "{Main} 2.002 Cue 2.002", "thousandth marker name")
+
+local blocked = on_main(3, { numbered(1, "2"), numbered(5, "2.001") })
+eq(blocked.cue_number, "", "no grandMA number fits before 2.001")
+eq(blocked.fields.cue_name, "", "no number leaves the name empty")
+eq(blocked.marker_name, "{Main}", "an empty number writes the executor only")
+
+eq(on_main(4, { numbered(2, "2"), numbered(2, "2.5"), numbered(8, "4") }).cue_number, "3", "the same earlier time uses its greatest number")
+eq(on_main(4, { numbered(1, "5"), numbered(8, "3") }).cue_number, "", "an out-of-order gap has no number")
+
+local other_slot = on_main(4, { numbered(1, "2"), numbered(8, "3"), numbered(4, "2.1", "Wash") })
+eq(other_slot.cue_number, "2.1", "another executor does not block the slot")
+eq(other_slot.fields.cue_name, "Cue 2.1", "trailing zeros are omitted")
+
+harness.ok()

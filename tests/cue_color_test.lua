@@ -1,19 +1,8 @@
-package.path = "src/?.lua;" .. package.path
-
 local colors = require("cue_color")
 
-local failures = 0
+local harness = require("harness")
+local eq = harness.eq
 
-local function fail(message)
-	failures = failures + 1
-	io.stderr:write(message .. "\n")
-end
-
-local function eq(actual, expected, message)
-	if actual ~= expected then
-		fail(message .. ": expected " .. tostring(expected) .. ", got " .. tostring(actual))
-	end
-end
 
 local green, red, blue = 1, 2, 3
 eq(colors.shown(0, green), green, "first cue follows the executor")
@@ -23,15 +12,24 @@ eq(colors.shown(red, blue), red, "owned cue stays red")
 eq(colors.shown(0, blue), blue, "unowned cue follows the new executor")
 eq(colors.shown(0, green), green, "color 0 has no color of its own")
 
-local source = assert(io.open("src/cue_color.lua", "r"))
-local body = source:read("*a")
-source:close()
-if body:lower():find("reaper", 1, true) then
-	fail("module references the host")
-end
+_G.reaper = {
+	ColorFromNative = function(color)
+		local value = color % 16777216
+		local blue = value % 256
+		local green_byte = math.floor(value / 256) % 256
+		local red_byte = math.floor(value / 65536) % 256
+		return red_byte, green_byte, blue
+	end,
+	ColorToNative = function(red_byte, green_byte, blue)
+		return blue + green_byte * 256 + red_byte * 65536
+	end,
+}
+eq(colors.edit_color(0), 0, "an empty color edits as zero")
+eq(colors.edit_color(nil), 0, "a missing color edits as zero")
+local picked = colors.edit_color(2 + 3 * 256 + 4 * 65536 + 16777216)
+eq(picked, 4 * 65536 + 3 * 256 + 2, "edit color is red, green, blue")
+local stored = colors.native_from_imgui(picked)
+eq(stored, 2 + 3 * 256 + 4 * 65536 + 16777216, "the native color keeps the custom flag")
+eq(colors.edit_color(stored), picked, "the picker round-trips")
 
-if failures > 0 then
-	io.stderr:write(failures .. " failed\n")
-	os.exit(1)
-end
-print("ok")
+harness.ok()

@@ -42,14 +42,12 @@ local function plan(folders, markers, linked_ids)
 			local executor = fields.executor or ""
 			local folder = known[executor] and executor or names[1]
 			local cue_name = fields.cue_name or ""
-			local label = cue_name ~= "" and cue_name or (marker.name or "")
 			items[#items + 1] = {
 				folder = folder,
 				track = folder,
 				time = marker.pos,
 				marker_id = marker.id,
 				name = marker.name or "",
-				label = label,
 				command = fields.command or "",
 				cue_number = fields.cue_number or "",
 				cue_name = cue_name,

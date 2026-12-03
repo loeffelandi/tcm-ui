@@ -1,8 +1,30 @@
 -- Run by REAPER. Lands one unlinked marker on the Main folder track, then removes that item and marker.
 -- Writes /tmp/tcm-marker-landing-smoke.txt. Does not save the project.
 
-package.path = "/Users/Software/TCM-UI/src/?.lua;" .. package.path
+local source = debug.getinfo(1, "S").source
+if source:sub(1, 1) == "@" then
+	source = source:sub(2)
+end
+source = source:gsub("\\", "/")
+local dir = source:match("^(.*)/") or "."
+local root = dir:match("^(.*)/[^/]+$") or "."
+package.path = root .. "/src/?.lua;" .. package.path
 local host = require("reaper_host").new()
+
+local function track_name_at(index)
+	local track = reaper.GetTrack(0, index)
+	if not track then
+		return ""
+	end
+	local first, second = reaper.GetTrackName(track)
+	if type(second) == "string" and second ~= "" then
+		return second
+	end
+	if type(first) == "string" then
+		return first
+	end
+	return ""
+end
 
 local lines = {}
 local function note(ok, message)
@@ -13,8 +35,7 @@ local function track_named(name)
 	local count = 0
 	local first
 	for index = 0, reaper.CountTracks(0) - 1 do
-		local row = host.track_row(index)
-		if row and row.name == name then
+		if track_name_at(index) == name then
 			count = count + 1
 			if not first then
 				first = index
@@ -39,10 +60,11 @@ local function find_item(marker_id)
 		for item_index = 0, reaper.CountTrackMediaItems(track) - 1 do
 			local item = reaper.GetTrackMediaItem(track, item_index)
 			local first, second = reaper.GetSetMediaItemInfo_String(item, "P_NOTES", "", false)
+			local state_a, state_b = reaper.GetSetMediaItemInfo_String(item, "P_EXT:TCM", "", false)
 			local notes = type(second) == "string" and second or (type(first) == "string" and first or "")
-			if notes:find("marker=" .. tostring(marker_id), 1, true) then
-				local row = host.track_row(index)
-				return item, track, row and row.name or ""
+			local state = type(state_b) == "string" and state_b or (type(state_a) == "string" and state_a or "")
+			if (notes .. state):find("marker=" .. tostring(marker_id), 1, true) then
+				return item, track, track_name_at(index)
 			end
 		end
 	end

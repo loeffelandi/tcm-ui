@@ -69,6 +69,21 @@ local function luma(rgb)
 	return 0.2126 * rgb[1] + 0.7152 * rgb[2] + 0.0722 * rgb[3]
 end
 
+local function playhead_color(play, selection)
+	local function same(left, right)
+		return left and right and left[1] == right[1] and left[2] == right[2] and left[3] == right[3]
+	end
+	if play and not same(play, selection) then
+		return play
+	end
+	if play then
+		return shift(play, 72)
+	end
+	if selection then
+		return shift(selection, 72)
+	end
+end
+
 local function contrast(fill, candidates)
 	if not fill then
 		return nil
@@ -143,6 +158,7 @@ local function colors(map)
 		selection_text = pack(selection_text),
 		marked = pack(selection, 0x66),
 		marked_hovered = pack(selection, 0x99),
+		playhead = pack(playhead_color(play, selection), 0xE6),
 		play = pack(play),
 		on_play = pack(contrast(play, { text, selection_text })),
 		well_hovered = pack(shift(well, SHIFT)),

@@ -1,20 +1,9 @@
-package.path = "src/?.lua;" .. package.path
-
 local timeline = require("executor_timeline")
-local mr24 = require("mr24_fixture")
+local mr24 = require("fixtures.mr24")
 
-local failures = 0
+local harness = require("harness")
+local fail, eq = harness.fail, harness.eq
 
-local function fail(message)
-	failures = failures + 1
-	io.stderr:write(message .. "\n")
-end
-
-local function eq(actual, expected, message)
-	if actual ~= expected then
-		fail(message .. ": expected " .. string.format("%q", tostring(expected)) .. ", got " .. string.format("%q", tostring(actual)))
-	end
-end
 
 local source = assert(io.open("src/executor_timeline.lua", "r"))
 local body = source:read("*a")
@@ -162,8 +151,8 @@ eq(#nested_folders[1].children, 3, "outer folder keeps every child")
 local loose_roles, loose_folders = hostmod.assign_tracks({
 	{ name = "Main", index = 0, depth = 0, has_cues = true },
 })
-eq(loose_roles[1].folder, "Main", "cue track without children is an executor")
-eq(#loose_folders, 1, "loose executor is listed")
+eq(loose_roles[1], nil, "a cue flag on a plain track is not an executor")
+eq(#loose_folders, 0, "a cue flag adds no folder")
 
 local plain_roles, plain_folders = hostmod.assign_tracks({
 	{ name = "Video", index = 0, depth = 0, has_cues = false },
@@ -190,7 +179,265 @@ eq(#untouched.writes, 0, "no cues write nothing")
 eq(#untouched.deletes, 0, "Mr24 markers are not deleted")
 eq(#mr24, 40, "fixture has 40 markers")
 
-if failures > 0 then
-	io.stderr:write(failures .. " failed\n")
-	os.exit(1)
+eq(timeline.item_line({ cue_number = "4", cue_name = "hit" }), "4 hit", "number and name")
+eq(timeline.item_line({ cue_number = "4", cue_name = "" }), "4", "number only")
+eq(timeline.item_line({ cue_number = "", cue_name = "hit" }), "hit", "name only")
+eq(timeline.item_line({ cue_number = "", cue_name = "" }), "", "neither number nor name")
+local drawn = timeline.item_line({
+	cue_number = "4",
+	cue_name = "hit",
+	command = "Go",
+	cue_command = "Black",
+	fade = "2",
+	delay = "0.5",
+	marker_id = 19,
+})
+eq(drawn, "4 hit", "line omits the stored fields")
+
+local hover = timeline.hover_text({
+	command = "Go",
+	cue_command = "Black",
+	fade = "2",
+	delay = "0.5",
+	marker_id = 19,
+})
+eq(hover, "command Go\ncue command Black\nfade 2\ndelay 0.5\nmarker 19", "hover names the stored fields")
+
+local function length_at(cues, index, mode, ending)
+	return timeline.item_lengths(cues, mode, ending)[index]
 end
+
+eq(length_at({
+	{ time = 10, fade = "", command = "Go" },
+	{ time = 30, fade = "", command = "Go" },
+}, 1, "status", nil), 20, "twenty seconds until the next cue")
+eq(length_at({
+	{ time = 10, fade = "", command = "Go", subtrack = "Drums" },
+	{ time = 18, fade = "", command = "Go", subtrack = "Wash" },
+}, 1, "status", nil), 8, "next cue is on another sub-track")
+local off_lengths = timeline.item_lengths({
+	{ time = 10, fade = "", command = "Go" },
+	{ time = 30, fade = "", command = "Off" },
+}, "status", 100)
+eq(off_lengths[1], 20, "cue ends at Off")
+eq(off_lengths[2], 0.5, "Off stays half a second")
+local kill_lengths = timeline.item_lengths({
+	{ time = 10, fade = "", command = "Go" },
+	{ time = 30, fade = "2", command = "Kill" },
+}, "status", 100)
+eq(kill_lengths[1], 20, "cue ends at Kill")
+eq(kill_lengths[2], 2, "Kill uses the longer fade")
+local tied = timeline.item_lengths({
+	{ time = 10, fade = "", command = "Go" },
+	{ time = 10, fade = "", command = "Go" },
+}, "status", 100)
+eq(tied[1], 0.5, "shared time stays half a second")
+eq(tied[2], 0.5, "the other shared cue stays half a second")
+eq(length_at({
+	{ time = 0, fade = "", delay = "5", command = "Go" },
+	{ time = 20, fade = "", command = "Go" },
+}, 1, "status", nil), 20, "delay does not change the length")
+eq(length_at({
+	{ time = 10, fade = "", command = "Go" },
+}, 1, "status", 100), 90, "one cue covers the rest of the song")
+eq(length_at({
+	{ time = 10, fade = "", command = "Go" },
+}, 1, "status", nil), 4, "no program end leaves four seconds")
+eq(length_at({
+	{ time = 10, fade = "", command = "Go" },
+}, 1, "status", 10), 4, "a program end that is not later leaves four seconds")
+eq(length_at({
+	{ time = 0, fade = "10", command = "Go" },
+	{ time = 6, fade = "", command = "Go" },
+}, 1, "status", nil), 10, "a longer fade widens the item")
+local bump = timeline.item_lengths({
+	{ time = 10, fade = "", command = "Go" },
+	{ time = 30, fade = "", command = "Go" },
+}, "bump", 100)
+eq(bump[1], 0.5, "a bump does not fill the gap")
+eq(bump[2], 0.5, "the last bump ignores the program end")
+eq(length_at({
+	{ time = 10, fade = "3", command = "Go" },
+}, 1, "bump", 100), 3, "a longer fade widens the bump")
+eq(length_at({
+	{ time = 10, fade = "", command = "Go" },
+	{ time = 30, fade = "", command = "Go" },
+}, 1, nil, nil), 20, "a missing mode is status")
+
+eq(timeline.timecode_track("TC"), true, "a TC track is timecode")
+eq(timeline.timecode_track("TC 1"), true, "a TC prefix is timecode")
+eq(timeline.timecode_track("Room LTC"), true, "LTC as a word is timecode")
+eq(timeline.timecode_track("LTCX"), false, "LTC inside a word is not timecode")
+eq(timeline.timecode_track("Video"), false, "a video track is not timecode")
+eq(timeline.program_end({
+	{ track = "TC", video = true, position = 0, length = 50 },
+	{ track = "Video", video = false, position = 0, length = 10 },
+	{ track = "Video", video = true, position = 1, length = 99 },
+}), 100, "the program ends at the first video off a timecode track")
+eq(timeline.program_end({
+	{ track = "Room LTC", video = true, position = 0, length = 40 },
+}), nil, "a timecode video is not the program")
+
+local host_source = assert(io.open("src/reaper_host.lua", "r"))
+local host_body = host_source:read("*a")
+host_source:close()
+
+local function slice(body, start_text, stop_text)
+	local start_at = body:find(start_text, 1, true)
+	if not start_at then
+		return nil
+	end
+	local stop_at = body:find(stop_text, start_at + #start_text, true)
+	if not stop_at then
+		return body:sub(start_at)
+	end
+	return body:sub(start_at, stop_at - 1)
+end
+
+local add_body = slice(host_body, "function host.add_cue_item", "\n\tfunction host.")
+if not add_body or not add_body:find("timeline.item_line", 1, true) or not add_body:find("apply_planned_lengths", 1, true) then
+	fail("add_cue_item does not write the take name and the planned length")
+end
+local delete_body = slice(host_body, "function host.delete_cue", "\n\tfunction host.")
+if not delete_body or not delete_body:find("apply_planned_lengths", 1, true) then
+	fail("delete_cue does not apply the planned length")
+end
+if not delete_body or not delete_body:find("drop_cue_from_snapshot", 1, true) then
+	fail("delete_cue keeps a deleted item in the batch snapshot")
+end
+if not host_body:find('ValidatePtr2(0, item, "MediaItem*")', 1, true) then
+	fail("planned lengths do not check a live media item")
+end
+local write_body = slice(host_body, "local function write_cue_fields", "\nlocal function ")
+if not host_body:find('local ITEM_STATE = "P_EXT:TCM"', 1, true) or not write_body or not write_body:find("item_state(item, encode_notes", 1, true) then
+	fail("cue fields are not stored on the item extended state")
+end
+local read_body = slice(host_body, "local function read_cue_fields", "\nlocal function ")
+if not read_body or not read_body:find("item_state(item)", 1, true) then
+	fail("cue fields are not read from the item extended state")
+end
+
+local listed = timeline.display_step({
+	length = 20,
+	fadein = 0,
+	planned = 20,
+	fade = 2,
+	last_length = 20,
+	last_fadein = 0,
+	marker_id = 19,
+	stored_fade = "0",
+})
+eq(listed.kind, "apply", "the list sets the handle")
+eq(listed.fadein, 2, "fade 2 puts the handle at 2 seconds")
+eq(listed.marker_id, 19, "setting the handle keeps the marker")
+local handle = timeline.display_step({
+	length = 20,
+	fadein = 3,
+	planned = 20,
+	planned_after = 20,
+	fade = 2,
+	last_length = 20,
+	last_fadein = 2,
+	marker_id = 19,
+	stored_fade = "2",
+})
+eq(handle.kind, "fade", "the handle sets the fade")
+eq(handle.fade, 3, "dragged handle stores 3")
+eq(handle.length, 20, "the handle does not grow the item")
+eq(handle.marker_id, 19, "the handle keeps the marker id")
+local none = timeline.display_step({
+	length = 20,
+	fadein = 2,
+	planned = 20,
+	fade = 0,
+	last_length = 20,
+	last_fadein = 2,
+	marker_id = 19,
+	stored_fade = "0",
+})
+eq(none.kind, "apply", "fade 0 is applied")
+eq(none.fadein, 0, "fade 0 has no curve")
+local edge = timeline.display_step({
+	length = 8,
+	fadein = 1,
+	planned = 20,
+	fade = 2,
+	last_length = 20,
+	last_fadein = 2,
+	marker_id = 19,
+	stored_fade = "2",
+})
+eq(edge.kind, "edge", "a dragged edge is reset")
+eq(edge.length, 20, "the edge returns to the rule")
+eq(edge.fade, "2", "the edge does not change the fade")
+eq(edge.marker_id, 19, "the edge keeps the marker")
+local own = timeline.display_step({
+	length = 20,
+	fadein = 2,
+	planned = 20,
+	fade = 2,
+	last_length = 20,
+	last_fadein = 2,
+	marker_id = 19,
+	stored_fade = "2",
+})
+eq(own.kind, "apply", "the loop's own write is not an edit")
+
+local follow_body = slice(host_body, "function host.follow_cue_items", "\n\tfunction host.")
+if not follow_body or not follow_body:find("timeline.display_step", 1, true) then
+	fail("follow_cue_items does not apply the display step")
+end
+local hover_body = slice(host_body, "function host.show_cue_hover", "\n\tfunction host.")
+if not hover_body or not hover_body:find("timeline.hover_text", 1, true) then
+	fail("show_cue_hover does not show the hover text")
+end
+local arrange_source = assert(io.open("scripts/tcm-arrange.lua", "r"))
+local arrange_body = arrange_source:read("*a")
+arrange_source:close()
+if not arrange_body:find("host.follow_cue_items()", 1, true) then
+	fail("the arrange loop does not follow cue items")
+end
+if not arrange_body:find("host.show_cue_hover()", 1, true) then
+	fail("the arrange loop does not show the cue hover")
+end
+if not arrange_body:find("\noffset_overlapping_items()\n", 1, true) or not arrange_body:find("Options: Offset overlapping media items vertically", 1, true) then
+	fail("the arrange script does not offset overlapping items at start")
+end
+
+eq(timeline.mode_name(nil), "status", "a missing choice is status")
+eq(timeline.mode_name(""), "status", "an empty choice is status")
+eq(timeline.mode_name("bump"), "bump", "stored bump stays bump")
+eq(timeline.toggled_mode(nil), "bump", "status toggles to bump")
+eq(timeline.toggled_mode("status"), "bump", "an explicit status toggles to bump")
+eq(timeline.toggled_mode("bump"), "status", "bump toggles to status")
+eq(timeline.mode_icon(nil), "executor-status.png", "the icon shows status")
+eq(timeline.mode_icon("bump"), "executor-bump.png", "the icon shows bump")
+for _, name in ipairs({ timeline.mode_icon(nil), timeline.mode_icon("bump") }) do
+	local icon = io.open("icons/" .. name, "rb")
+	if not icon then
+		fail("missing track icon " .. name)
+	else
+		icon:close()
+	end
+end
+if not host_body:find("modes[role.folder] = track_mode(row.track)", 1, true) then
+	fail("item lengths do not read the folder mode")
+end
+local toggle_body = slice(host_body, "function host.toggle_executor_mode", "\n\tfunction host.")
+if not toggle_body or not toggle_body:find("timeline.toggled_mode", 1, true) or not toggle_body:find("show_mode_icon", 1, true) or not toggle_body:find("context.folder", 1, true) then
+	fail("toggle_executor_mode does not toggle the folder")
+end
+local mode_script = assert(io.open("scripts/tcm-executor-mode.lua", "r"))
+local mode_body = mode_script:read("*a")
+mode_script:close()
+if not mode_body:find("host.toggle_executor_mode()", 1, true) then
+	fail("the mode action does not toggle the selected executor")
+end
+local install_script = assert(io.open("scripts/install.sh", "r"))
+local install_body = install_script:read("*a")
+install_script:close()
+if not install_body:find('write_loader "tcm-executor-mode.lua" "tcm-executor-mode.lua"', 1, true) then
+	fail("the mode action is not installed")
+end
+
+harness.ok()
