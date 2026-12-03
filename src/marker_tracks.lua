@@ -161,6 +161,19 @@ local function export_membership(model)
 	return table.concat(lines, "\n")
 end
 
+local function forget_missing(model, present)
+	local drop = {}
+	for id in pairs(model.membership) do
+		if not present[id] then
+			drop[#drop + 1] = id
+		end
+	end
+	for _, id in ipairs(drop) do
+		model.membership[id] = nil
+		model.marker_color[id] = nil
+	end
+end
+
 local function import(track_text, member_text)
 	local model = new()
 	if track_text and track_text ~= "" then
@@ -198,4 +211,5 @@ return {
 	export_tracks = export_tracks,
 	export_membership = export_membership,
 	import = import,
+	forget_missing = forget_missing,
 }

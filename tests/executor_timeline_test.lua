@@ -125,6 +125,52 @@ eq(#removed.deletes, 1, "one owned marker deleted")
 eq(removed.deletes[1], 50, "deleted cue's marker")
 eq(removed.writes[1].marker_id, 60, "remaining cue stays")
 
+local missing = timeline.plan({
+	cue({
+		key = "gone",
+		marker_id = 77,
+		cue_number = "1",
+		cue_name = "hit",
+	}),
+}, { 77 }, existing)
+eq(missing.writes[1].marker_id, nil, "missing marker is created again")
+eq(missing.writes[1].name, "{Main} 1 hit", "missing marker still has a name")
+eq(#missing.deletes, 0, "a missing marker is not deleted")
+
+local hostmod = require("reaper_host")
+local roles, folders = hostmod.assign_tracks({
+	{ name = "Main", index = 0, depth = 1 },
+	{ name = "Drums", index = 1, depth = 0 },
+	{ name = "Other", index = 2, depth = -1 },
+})
+eq(roles[1].folder, "Main", "flat folder")
+eq(roles[1].subtrack, "", "folder track has no sub-track")
+eq(roles[2].subtrack, "Drums", "first child")
+eq(roles[3].folder, "Main", "closing child stays in the folder")
+eq(#folders[1].children, 2, "flat folder has two children")
+
+local nested_roles, nested_folders = hostmod.assign_tracks({
+	{ name = "Main", index = 0, depth = 1 },
+	{ name = "Bus", index = 1, depth = 1 },
+	{ name = "Kick", index = 2, depth = -1 },
+	{ name = "Other", index = 3, depth = -1 },
+})
+eq(nested_roles[3].folder, "Main", "nested cue uses the outer executor")
+eq(nested_roles[4].folder, "Main", "track after a nested folder stays inside")
+eq(#nested_folders[1].children, 3, "outer folder keeps every child")
+
+local loose_roles, loose_folders = hostmod.assign_tracks({
+	{ name = "Main", index = 0, depth = 0, has_cues = true },
+})
+eq(loose_roles[1].folder, "Main", "cue track without children is an executor")
+eq(#loose_folders, 1, "loose executor is listed")
+
+local plain_roles, plain_folders = hostmod.assign_tracks({
+	{ name = "Video", index = 0, depth = 0, has_cues = false },
+})
+eq(plain_roles[1], nil, "a plain track is not an executor")
+eq(#plain_folders, 0, "a plain track adds no folder")
+
 local untouched = timeline.plan({}, {}, markers_of(mr24))
 eq(#untouched.writes, 0, "no cues write nothing")
 eq(#untouched.deletes, 0, "Mr24 markers are not deleted")

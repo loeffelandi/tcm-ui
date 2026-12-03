@@ -9,13 +9,13 @@ local function fps_or_default(fps)
 end
 
 local function format(seconds, fps)
-	fps = fps_or_default(fps)
+	local rate = math.floor(fps_or_default(fps) + 0.5)
 	if type(seconds) ~= "number" or seconds < 0 then
 		seconds = 0
 	end
-	local total = math.floor(seconds * fps + 1e-4)
-	local frames = total % math.floor(fps)
-	local whole = math.floor(total / fps)
+	local total = math.floor(seconds * rate + 1e-4)
+	local frames = total % rate
+	local whole = math.floor(total / rate)
 	local secs = whole % 60
 	local mins = math.floor(whole / 60) % 60
 	local hours = math.floor(whole / 3600)

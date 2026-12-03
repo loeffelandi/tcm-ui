@@ -5,18 +5,24 @@ local function root_dir()
 	if source:sub(1, 1) == "@" then
 		source = source:sub(2)
 	end
+	source = source:gsub("\\", "/")
 	local dir = source:match("^(.*)/") or "."
 	for _ = 1, 8 do
-		local probe = io.open(dir .. "/src/session.lua", "r")
+		local candidate = dir .. "/src/script_root.lua"
+		local probe = io.open(candidate, "r")
 		if probe then
 			probe:close()
-			return dir
+			return dofile(candidate)
 		end
 		local parent = dir:match("^(.*)/[^/]+$")
-		if not parent then
-			break
+		if not parent or parent == "" then
+			if dir == "." then
+				break
+			end
+			dir = "."
+		else
+			dir = parent
 		end
-		dir = parent
 	end
 	return "."
 end

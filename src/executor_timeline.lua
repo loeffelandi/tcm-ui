@@ -13,6 +13,10 @@ local function contains(list, id)
 end
 
 local function plan(cues, owned_ids, existing_markers)
+	local present = {}
+	for _, marker in ipairs(existing_markers or {}) do
+		present[marker.id] = true
+	end
 	local writes = {}
 	local kept = {}
 	for _, cue in ipairs(cues or {}) do
@@ -25,19 +29,19 @@ local function plan(cues, owned_ids, existing_markers)
 			fade = cue.fade,
 			delay = cue.delay,
 		})
+		local marker_id = cue.marker_id
+		if marker_id ~= nil and not present[marker_id] then
+			marker_id = nil
+		end
 		writes[#writes + 1] = {
 			key = cue.key,
-			marker_id = cue.marker_id,
+			marker_id = marker_id,
 			time = cue.time,
 			name = ok and name or nil,
 		}
-		if cue.marker_id ~= nil then
-			kept[cue.marker_id] = true
+		if marker_id ~= nil then
+			kept[marker_id] = true
 		end
-	end
-	local present = {}
-	for _, marker in ipairs(existing_markers or {}) do
-		present[marker.id] = true
 	end
 	local deletes = {}
 	for _, id in ipairs(owned_ids or {}) do

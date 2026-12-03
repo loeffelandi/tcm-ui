@@ -15,12 +15,12 @@ local function empty_fields(executor)
 	}
 end
 
-local function plan_new(track, cursor)
+local function plan_new(track, cursor, dialect)
 	if not track or not track.name or track.name == "" then
 		return nil
 	end
 	local fields = empty_fields(track.folder)
-	local ok, name = syntax.write(fields)
+	local ok, name = syntax.write_for(fields, dialect)
 	return {
 		track = track.name,
 		time = cursor or 0,
@@ -42,12 +42,36 @@ local function copy_fields(cue)
 	}
 end
 
-local function edit_fields(cue, patch, marker_id, stored_name)
-	local fields = copy_fields(cue or {})
+local function parsed_base(stored_name, marker_id, dialect)
+	local ok, fields
+	if syntax.choice(dialect) == "ma3" then
+		ok, fields = syntax.parse_ma3(stored_name or "", marker_id)
+	else
+		ok, fields = syntax.parse(stored_name or "", marker_id)
+	end
+	if not ok then
+		return nil
+	end
+	return fields
+end
+
+local function edit_fields(cue, patch, marker_id, stored_name, dialect)
+	local base = cue
+	if cue == nil then
+		base = parsed_base(stored_name, marker_id, dialect)
+		if not base then
+			return {
+				accepted = false,
+				marker_id = marker_id,
+				name = stored_name or "",
+			}
+		end
+	end
+	local fields = copy_fields(base or {})
 	for key, value in pairs(patch or {}) do
 		fields[key] = value
 	end
-	local ok, name = syntax.write(fields)
+	local ok, name = syntax.write_for(fields, dialect)
 	if not ok then
 		return {
 			accepted = false,

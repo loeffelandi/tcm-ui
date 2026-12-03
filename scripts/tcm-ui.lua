@@ -6,18 +6,24 @@ local function root_dir()
 	if source:sub(1, 1) == "@" then
 		source = source:sub(2)
 	end
+	source = source:gsub("\\", "/")
 	local dir = source:match("^(.*)/") or "."
 	for _ = 1, 8 do
-		local probe = io.open(dir .. "/src/session.lua", "r")
+		local candidate = dir .. "/src/script_root.lua"
+		local probe = io.open(candidate, "r")
 		if probe then
 			probe:close()
-			return dir
+			return dofile(candidate)
 		end
 		local parent = dir:match("^(.*)/[^/]+$")
-		if not parent then
-			break
+		if not parent or parent == "" then
+			if dir == "." then
+				break
+			end
+			dir = "."
+		else
+			dir = parent
 		end
-		dir = parent
 	end
 	return nil
 end
@@ -83,32 +89,7 @@ local ctx = reaper.ImGui_CreateContext("TCM-UI")
 local readout_font = reaper.ImGui_CreateFont(root .. "/themes/Sustain/DMSans-Regular.ttf")
 reaper.ImGui_Attach(ctx, readout_font)
 
-local theme_colors = {
-	{ "ImGui_Col_WindowBg", palette.imgui(palette.background) },
-	{ "ImGui_Col_ChildBg", palette.imgui(palette.raised) },
-	{ "ImGui_Col_Text", color_text },
-	{ "ImGui_Col_TextDisabled", color_muted },
-	{ "ImGui_Col_FrameBg", color_well },
-	{ "ImGui_Col_Button", palette.imgui(palette.raised) },
-	{ "ImGui_Col_ButtonHovered", palette.imgui(palette.alternate) },
-	{ "ImGui_Col_ButtonActive", palette.imgui(palette.dim) },
-	{ "ImGui_Col_Header", (color_accent & ~0xFF) | 0x66 },
-	{ "ImGui_Col_HeaderHovered", (palette.imgui(palette.hover) & ~0xFF) | 0x99 },
-	{ "ImGui_Col_Border", color_line },
-	{ "ImGui_Col_CheckMark", color_accent },
-	{ "ImGui_Col_FrameBgHovered", palette.imgui(palette.alternate) },
-	{ "ImGui_Col_FrameBgActive", palette.imgui(palette.dim) },
-	{ "ImGui_Col_Tab", palette.imgui(palette.raised) },
-	{ "ImGui_Col_TabHovered", palette.imgui(palette.alternate) },
-	{ "ImGui_Col_TabSelected", color_accent },
-	{ "ImGui_Col_NavHighlight", color_accent },
-	{ "ImGui_Col_TitleBg", palette.imgui(palette.background) },
-	{ "ImGui_Col_TitleBgActive", palette.imgui(palette.raised) },
-	{ "ImGui_Col_Separator", color_line },
-	{ "ImGui_Col_ScrollbarGrab", palette.imgui(palette.alternate) },
-	{ "ImGui_Col_ScrollbarGrabHovered", palette.imgui(palette.hover) },
-	{ "ImGui_Col_ScrollbarGrabActive", palette.imgui(palette.dim) },
-}
+local theme_colors = palette.theme_colors()
 
 local function push_theme()
 	local count = 0

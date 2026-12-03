@@ -59,6 +59,11 @@ function Session:load()
 			tracks.assign(self.model, item.id, track_name)
 		end
 	end
+	local present = {}
+	for id in pairs(self.markers) do
+		present[id] = true
+	end
+	tracks.forget_missing(self.model, present)
 end
 
 function Session:add_track(name, color, executor)
@@ -86,7 +91,9 @@ function Session:recolor(name, color)
 	end
 	for _, id in ipairs(tracks.markers_on(self.model, name)) do
 		local marker = self.markers[id]
-		self.host.set_marker(id, marker.pos, marker.stored_name, color)
+		if marker then
+			self.host.set_marker(id, marker.pos, marker.stored_name, color)
+		end
 	end
 	self:save()
 	return true

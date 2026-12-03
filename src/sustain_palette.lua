@@ -51,6 +51,46 @@ local function imgui(hex)
 	return tonumber(hex:sub(2), 16) * 256 + 255
 end
 
+local function with_alpha(color, alpha)
+	return math.floor(color / 256) * 256 + alpha
+end
+
+local function theme_colors()
+	local accent = imgui(palette.accent)
+	local hover = imgui(palette.hover)
+	local marked = with_alpha(accent, 0x66)
+	return {
+		{ "ImGui_Col_WindowBg", imgui(palette.background) },
+		{ "ImGui_Col_ChildBg", imgui(palette.raised) },
+		{ "ImGui_Col_Text", imgui(palette.text) },
+		{ "ImGui_Col_TextDisabled", imgui(palette.muted) },
+		{ "ImGui_Col_FrameBg", imgui(palette.well) },
+		{ "ImGui_Col_Button", imgui(palette.raised) },
+		{ "ImGui_Col_ButtonHovered", imgui(palette.alternate) },
+		{ "ImGui_Col_ButtonActive", imgui(palette.dim) },
+		{ "ImGui_Col_Header", marked },
+		{ "ImGui_Col_HeaderHovered", with_alpha(hover, 0x99) },
+		{ "ImGui_Col_TableHeaderBg", imgui(palette.raised) },
+		{ "ImGui_Col_TableBorderStrong", imgui(palette.alternate) },
+		{ "ImGui_Col_TableBorderLight", imgui(palette.alternate) },
+		{ "ImGui_Col_Border", imgui(palette.alternate) },
+		{ "ImGui_Col_PopupBg", imgui(palette.raised) },
+		{ "ImGui_Col_CheckMark", accent },
+		{ "ImGui_Col_FrameBgHovered", imgui(palette.alternate) },
+		{ "ImGui_Col_FrameBgActive", imgui(palette.dim) },
+		{ "ImGui_Col_Tab", imgui(palette.raised) },
+		{ "ImGui_Col_TabHovered", imgui(palette.alternate) },
+		{ "ImGui_Col_TabSelected", accent },
+		{ "ImGui_Col_NavHighlight", accent },
+		{ "ImGui_Col_TitleBg", imgui(palette.background) },
+		{ "ImGui_Col_TitleBgActive", imgui(palette.raised) },
+		{ "ImGui_Col_Separator", imgui(palette.alternate) },
+		{ "ImGui_Col_ScrollbarGrab", imgui(palette.alternate) },
+		{ "ImGui_Col_ScrollbarGrabHovered", hover },
+		{ "ImGui_Col_ScrollbarGrabActive", imgui(palette.dim) },
+	}
+end
+
 local surface = {
 	{ "col_arrangebg", "background" },
 	{ "col_tr1_bg", "background" },
@@ -235,5 +275,7 @@ return {
 	surface = surface,
 	colorref = colorref,
 	imgui = imgui,
+	with_alpha = with_alpha,
+	theme_colors = theme_colors,
 	theme_text = theme_text,
 }

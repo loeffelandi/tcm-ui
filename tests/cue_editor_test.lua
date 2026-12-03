@@ -54,6 +54,16 @@ local off = editor.edit_fields({
 }, { command = "Off" }, 14, "{Main}")
 eq(off.name, "{Main} <Off>", "off does not invent a cue number")
 
+local kept = editor.edit_fields(nil, { fade = "2" }, 9, "{Wash} 1 Intro")
+eq(kept.accepted, true, "edit without an item is accepted")
+eq(kept.name, "{Wash} 1 Intro [fade=2]", "edit without an item keeps the other fields")
+eq(kept.fields.cue_number, "1", "stored cue number stays")
+eq(kept.fields.cue_name, "Intro", "stored cue name stays")
+
+local unparsed = editor.edit_fields(nil, { fade = "2" }, 9, 'bad "name')
+eq(unparsed.accepted, false, "unparsed marker is refused")
+eq(unparsed.name, 'bad "name', "unparsed marker name stays")
+
 local refused = editor.edit_fields({
 	folder = "Main",
 }, { command = "Bump" }, 14, "{Main}")
