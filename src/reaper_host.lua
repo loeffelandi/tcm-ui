@@ -243,24 +243,13 @@ local function video_item(item)
 	return source_type(reaper.GetMediaItemTake_Source(take)) == "VIDEO"
 end
 
-local function read_program_end()
-	local items = {}
-	local count = reaper.CountTracks(0)
-	for index = 0, count - 1 do
-		local track = reaper.GetTrack(0, index)
-		local name = track_name(track)
-		local n_items = reaper.CountTrackMediaItems(track)
-		for item_index = 0, n_items - 1 do
-			local item = reaper.GetTrackMediaItem(track, item_index)
-			items[#items + 1] = {
-				track = name,
-				video = video_item(item),
-				position = reaper.GetMediaItemInfo_Value(item, "D_POSITION"),
-				length = reaper.GetMediaItemInfo_Value(item, "D_LENGTH"),
-			}
-		end
+local function program_end_from(item)
+	if not item then
+		return nil
 	end
-	return timeline.program_end(items)
+	local position = reaper.GetMediaItemInfo_Value(item, "D_POSITION") or 0
+	local length = reaper.GetMediaItemInfo_Value(item, "D_LENGTH") or 0
+	return position + length
 end
 
 local function lengths_for(cues, modes, ending)
@@ -326,7 +315,7 @@ local function assign_tracks(rows)
 		local delta = tonumber(row.depth) or 0
 		local role = nil
 		if depth <= 0 and delta > 0 then
-			local folder = { name = row.name, index = row.index, children = {} }
+			local folder = { name = row.name, index = row.index, track = row.track, children = {} }
 			folders[#folders + 1] = folder
 			role = { folder = row.name, subtrack = "" }
 			for _ = 1, delta do
@@ -341,6 +330,7 @@ local function assign_tracks(rows)
 					name = row.name,
 					index = row.index,
 					depth = delta,
+					track = row.track,
 				}
 			end
 			if delta > 0 then
@@ -400,12 +390,16 @@ local function scan_project()
 	local items_by_key = {}
 	local folder_color = {}
 	local modes = {}
+	local program_item = nil
 	for index, row in ipairs(rows) do
 		local role = roles[index]
 		local pending = {}
 		local n_items = reaper.CountTrackMediaItems(row.track)
 		for item_index = 0, n_items - 1 do
 			local item = reaper.GetTrackMediaItem(row.track, item_index)
+			if not program_item and video_item(item) and not timeline.timecode_track(row.name) then
+				program_item = item
+			end
 			local fields, marker_id = read_cue_fields(item)
 			if fields and notes_are_cue(fields) then
 				pending[#pending + 1] = {
@@ -416,7 +410,7 @@ local function scan_project()
 			end
 		end
 		if not role and #pending > 0 then
-			folders[#folders + 1] = { name = row.name, index = row.index, children = {} }
+			folders[#folders + 1] = { name = row.name, index = row.index, track = row.track, children = {} }
 			role = { folder = row.name, subtrack = "" }
 		end
 		if role then
@@ -433,6 +427,7 @@ local function scan_project()
 					key = key,
 					time = reaper.GetMediaItemInfo_Value(pending_item.item, "D_POSITION"),
 					marker_id = pending_item.marker_id,
+					id_text = tostring(pending_item.marker_id or ""),
 					folder = role.folder,
 					subtrack = role.subtrack,
 					command = fields.command,
@@ -449,7 +444,7 @@ local function scan_project()
 			end
 		end
 	end
-	return cues, items_by_key, folders, modes
+	return cues, items_by_key, folders, modes, program_item
 end
 
 local function ensure_folder(entry)
@@ -485,14 +480,34 @@ local function new()
 		if snapshot and (batch > 0 or snapshot.state == project_state()) then
 			return snapshot
 		end
-		local cues, items_by_key, folders, modes = scan_project()
+		local cues, items_by_key, folders, modes, program_item = scan_project()
+		local markers = read_markers()
+		local marker_by_id = {}
+		for _, marker in ipairs(markers) do
+			marker_by_id[marker.id] = marker
+		end
+		local ordered = {}
+		for index, cue in ipairs(cues) do
+			ordered[index] = cue
+		end
+		table.sort(ordered, function(left, right)
+			local left_time = left.time or 0
+			local right_time = right.time or 0
+			if left_time ~= right_time then
+				return left_time < right_time
+			end
+			return (left.marker_id or 0) < (right.marker_id or 0)
+		end)
 		snapshot = {
 			state = project_state(),
 			cues = cues,
+			ordered = ordered,
 			items_by_key = items_by_key,
-			markers = read_markers(),
+			markers = markers,
+			marker_by_id = marker_by_id,
 			folders = folders,
 			modes = modes or {},
+			program_item = program_item,
 		}
 		return snapshot
 	end
@@ -508,15 +523,18 @@ local function new()
 		if not snapshot or id == nil then
 			return
 		end
-		for _, marker in ipairs(snapshot.markers) do
-			if marker.id == id then
-				marker.pos = pos
-				marker.name = name
-				marker.color = color
-				return
-			end
+		local marker = snapshot.marker_by_id and snapshot.marker_by_id[id]
+		if marker then
+			marker.pos = pos
+			marker.name = name
+			marker.color = color
+			return
 		end
-		snapshot.markers[#snapshot.markers + 1] = { id = id, pos = pos, name = name, color = color }
+		marker = { id = id, pos = pos, name = name, color = color }
+		snapshot.markers[#snapshot.markers + 1] = marker
+		if snapshot.marker_by_id then
+			snapshot.marker_by_id[id] = marker
+		end
 	end
 
 	function host.begin_batch()
@@ -656,7 +674,7 @@ local function new()
 		snapshot.markers = next_markers
 	end
 
-	function host.add_cue_item(track_index, position, fields)
+	local function create_cue_item(track_index, position, fields)
 		local track = reaper.GetTrack(0, track_index)
 		local item = reaper.AddMediaItemToTrack(track)
 		reaper.SetMediaItemInfo_Value(item, "D_POSITION", position)
@@ -665,10 +683,18 @@ local function new()
 			reaper.GetSetMediaItemTakeInfo_String(take, "P_NAME", timeline.item_line(fields), true)
 		end
 		write_cue_fields(item, fields, fields.marker_id)
+		return item
+	end
+
+	local function plan_lengths(snap)
+		return lengths_for(snap.cues, snap.modes, program_end_from(snap.program_item))
+	end
+
+	function host.add_cue_item(track_index, position, fields)
+		local item = create_cue_item(track_index, position, fields)
 		invalidate()
 		local snap = capture()
-		local planned = lengths_for(snap.cues, snap.modes, read_program_end())
-		apply_planned_lengths(snap, planned)
+		apply_planned_lengths(snap, plan_lengths(snap))
 		return item_guid(item), reaper.GetMediaItemInfo_Value(item, "D_POSITION")
 	end
 
@@ -700,7 +726,7 @@ local function new()
 		for _, item in ipairs(planned.items) do
 			local track_index = index_of[item.folder]
 			if track_index ~= nil then
-				host.add_cue_item(track_index, item.time, {
+				create_cue_item(track_index, item.time, {
 					command = item.command,
 					cue_number = item.cue_number,
 					cue_name = item.cue_name,
@@ -711,6 +737,9 @@ local function new()
 				})
 			end
 		end
+		invalidate()
+		local landed = capture()
+		apply_planned_lengths(landed, plan_lengths(landed))
 		invalidate()
 		for _, name in ipairs(created) do
 			for _, folder in ipairs(capture().folders) do
@@ -757,7 +786,7 @@ local function new()
 			return
 		end
 		local snap = capture()
-		local ending = read_program_end()
+		local ending = program_end_from(snap.program_item)
 		local planned = lengths_for(snap.cues, snap.modes, ending)
 		local groups = {}
 		for _, cue in ipairs(snap.cues) do
@@ -892,12 +921,11 @@ local function new()
 	end
 
 	local function marker_record(marker_id)
-		for _, marker in ipairs(host.list_markers()) do
-			if marker.id == marker_id then
-				return marker
-			end
+		local map = capture().marker_by_id
+		if not map then
+			return nil
 		end
-		return nil
+		return map[marker_id]
 	end
 
 	function host.set_syntax(value)
@@ -935,16 +963,17 @@ local function new()
 			return nil
 		end
 		for _, folder in ipairs(capture().folders) do
-			if reaper.GetTrack(0, folder.index) == track then
+			if folder.track == track then
 				return { name = folder.name, folder = folder.name, index = folder.index }
 			end
-			for _, child in ipairs(folder.children) do
-				if reaper.GetTrack(0, child.index) == track then
+			for _, child in ipairs(folder.children or {}) do
+				if child.track == track then
 					return { name = child.name, folder = folder.name, index = child.index }
 				end
 			end
 		end
-		for index = 0, reaper.CountTracks(0) - 1 do
+		local count = reaper.CountTracks(0)
+		for index = 0, count - 1 do
 			if reaper.GetTrack(0, index) == track then
 				return { name = track_name(track), folder = "", index = index }
 			end
@@ -1001,11 +1030,7 @@ local function new()
 	end
 
 	function host.list_cue_rows()
-		local cues = capture().cues
-		table.sort(cues, function(left, right)
-			return (left.time or 0) < (right.time or 0)
-		end)
-		return cues
+		return capture().ordered
 	end
 
 	function host.apply_cue_fields(marker_id, patch)
@@ -1076,22 +1101,24 @@ local function new()
 		local track = nil
 		for _, folder in ipairs(capture().folders) do
 			if folder.name == folder_name then
-				track = reaper.GetTrack(0, folder.index)
+				track = folder.track
 			end
 		end
 		if not track or folder_name == "" then
 			return false
 		end
+		host.begin_batch()
 		reaper.SetMediaTrackInfo_Value(track, "I_CUSTOMCOLOR", stored)
-		local cues = capture().cues
-		for _, cue in ipairs(cues) do
+		local snap = capture()
+		for _, cue in ipairs(snap.cues) do
 			if cue.folder == folder_name and (cue.cue_color or 0) == 0 and cue.marker_id then
-				local marker = marker_record(cue.marker_id)
+				local marker = snap.marker_by_id and snap.marker_by_id[cue.marker_id]
 				if marker then
 					host.set_marker(cue.marker_id, marker.pos, marker.name, colors.shown(0, stored))
 				end
 			end
 		end
+		host.end_batch()
 		invalidate()
 		return true
 	end
@@ -1213,7 +1240,7 @@ local function new()
 			invalidate()
 		end
 		local snap = capture()
-		apply_planned_lengths(snap, lengths_for(snap.cues, snap.modes, read_program_end()))
+		apply_planned_lengths(snap, plan_lengths(snap))
 		if reaper.UpdateArrange then
 			reaper.UpdateArrange()
 		end

@@ -44,9 +44,12 @@ local function on_track(cue, track)
 end
 
 local function visible(cues, query, filter_on, executor, track_on, track)
-	local rows = {}
 	local limit_folder = filter_on and executor and executor ~= ""
 	local limit_track = track_on and track and track ~= ""
+	if tostring(query or "") == "" and not limit_folder and not limit_track then
+		return cues or {}
+	end
+	local rows = {}
 	for _, cue in ipairs(cues or {}) do
 		local hit = hit_for(cue, query)
 		local query_ok = tostring(query or "") == "" or hit ~= nil
@@ -232,53 +235,105 @@ local function for_folder(rows, folder)
 	return chosen
 end
 
-local function by_time(cues)
-	local rows = {}
-	for _, cue in ipairs(cues or {}) do
-		rows[#rows + 1] = cue
+local function before_time(left, right)
+	local left_time = left.time or 0
+	local right_time = right.time or 0
+	if left_time ~= right_time then
+		return left_time < right_time
 	end
-	table.sort(rows, function(left, right)
-		local left_time = left.time or 0
-		local right_time = right.time or 0
-		if left_time ~= right_time then
-			return left_time < right_time
-		end
-		return (left.marker_id or 0) < (right.marker_id or 0)
-	end)
-	return rows
+	return (left.marker_id or 0) < (right.marker_id or 0)
 end
 
-local function neighbor(cues, marker_id, mode)
-	local rows = by_time(cues)
-	for index, cue in ipairs(rows) do
-		if cue.marker_id == marker_id then
-			if mode == "next" then
-				return rows[index + 1]
+local function frame_index(rows, fps)
+	local ordered = {}
+	for _, row in ipairs(rows or {}) do
+		ordered[#ordered + 1] = row
+	end
+	table.sort(ordered, before_time)
+	local at = {}
+	local by_folder = {}
+	local folders = {}
+	local seen_folder = {}
+	local duplicates = {}
+	local colors = {}
+	for index, row in ipairs(ordered) do
+		local id = row.marker_id
+		if id ~= nil then
+			at[id] = index
+		end
+		local folder = row.folder or ""
+		local list = by_folder[folder]
+		if not list then
+			list = {}
+			by_folder[folder] = list
+			if folder ~= "" then
+				seen_folder[folder] = true
+				folders[#folders + 1] = folder
 			end
-			if index == 1 then
-				return nil
+		end
+		list[#list + 1] = row
+		if folder ~= "" and colors[folder] == nil then
+			colors[folder] = row.executor_color or 0
+		end
+		local number = row.cue_number or ""
+		if number ~= "" then
+			local key = folder .. "\0" .. number
+			local bucket = duplicates[key]
+			if not bucket then
+				bucket = {}
+				duplicates[key] = bucket
 			end
-			return rows[index - 1]
+			bucket[#bucket + 1] = { id = id, time = tonumber(row.time) or 0 }
 		end
 	end
-	return nil
+	return {
+		ordered = ordered,
+		at = at,
+		duplicates = duplicates,
+		folders = folders,
+		by_folder = by_folder,
+		colors = colors,
+		fps = fps,
+	}
 end
 
-local function cue_time(cues, marker_id)
-	for _, cue in ipairs(by_time(cues)) do
-		if cue.marker_id == marker_id then
-			return cue.time or 0
-		end
+local function resolve_index(value, fps)
+	if type(value) == "table" and value.ordered and value.at then
+		return value
 	end
-	return 0
+	return frame_index(value, fps)
+end
+
+local function row_of(index, marker_id)
+	local place = index.at[marker_id]
+	if not place then
+		return nil
+	end
+	return index.ordered[place], place
+end
+
+local function neighbor(index, marker_id, mode)
+	local _, place = row_of(index, marker_id)
+	if not place then
+		return nil
+	end
+	if mode == "next" then
+		return index.ordered[place + 1]
+	end
+	if place == 1 then
+		return nil
+	end
+	return index.ordered[place - 1]
 end
 
 local function gap_text(cues, marker_id, mode, fps)
-	local other = neighbor(cues, marker_id, mode)
+	local index = resolve_index(cues, fps)
+	local other = neighbor(index, marker_id, mode)
 	if not other then
 		return ""
 	end
-	local time = cue_time(cues, marker_id)
+	local cue = row_of(index, marker_id)
+	local time = tonumber(cue and cue.time) or 0
 	if mode == "next" then
 		return clock_text((other.time or 0) - time, fps, true)
 	end
@@ -289,24 +344,23 @@ local function countdown_fill(cues, marker_id, position, live)
 	if not live then
 		return nil
 	end
-	local rows = by_time(cues)
-	local cue
-	for _, row in ipairs(rows) do
-		if row.marker_id == marker_id then
-			cue = row
-			break
-		end
-	end
+	local index = resolve_index(cues)
+	local cue = row_of(index, marker_id)
 	local time = tonumber(cue and cue.time)
 	if not time or time <= position then
 		return nil
 	end
-	local folder = cue.folder or ""
+	local list = index.by_folder[cue.folder or ""] or {}
 	local start = 0
-	for _, row in ipairs(rows) do
-		local row_time = tonumber(row.time) or 0
-		if (row.folder or "") == folder and row_time <= position and row_time > start then
+	local lo, hi = 1, #list
+	while lo <= hi do
+		local mid = math.floor((lo + hi) / 2)
+		local row_time = tonumber(list[mid].time) or 0
+		if row_time <= position then
 			start = row_time
+			lo = mid + 1
+		else
+			hi = mid - 1
 		end
 	end
 	local span = time - start
@@ -324,22 +378,20 @@ local function countdown_fill(cues, marker_id, position, live)
 end
 
 local function delta_text(cues, marker_id, position, live, mode, fps)
+	local index = resolve_index(cues, fps)
 	if live then
-		for _, cue in ipairs(cues or {}) do
-			if cue.marker_id == marker_id then
-				local time = tonumber(cue.time)
-				if time and time > position then
-					return clock_text(position - time, fps, true)
-				end
-				break
-			end
+		local cue = row_of(index, marker_id)
+		local time = tonumber(cue and cue.time)
+		if time and time > position then
+			return clock_text(position - time, fps, true)
 		end
 	end
-	return gap_text(cues, marker_id, mode, fps)
+	return gap_text(index, marker_id, mode, fps)
 end
 
 local function time_from_delta(cues, marker_id, text, mode, fps)
-	local other = neighbor(cues, marker_id, mode)
+	local index = resolve_index(cues, fps)
+	local other = neighbor(index, marker_id, mode)
 	if not other then
 		return nil
 	end
@@ -500,22 +552,18 @@ local function insert_time(rows, marker_id, place)
 end
 
 local function duplicate_times(rows, marker_id)
-	local cue
-	for _, row in ipairs(rows or {}) do
-		if row.marker_id == marker_id then
-			cue = row
-		end
-	end
+	local index = resolve_index(rows)
+	local cue = row_of(index, marker_id)
 	if not cue or (cue.cue_number or "") == "" then
 		return {}
 	end
+	local bucket = index.duplicates[(cue.folder or "") .. "\0" .. cue.cue_number] or {}
 	local times = {}
-	for _, row in ipairs(rows or {}) do
-		if row.marker_id ~= marker_id and (row.folder or "") == (cue.folder or "") and (row.cue_number or "") == cue.cue_number then
-			times[#times + 1] = tonumber(row.time) or 0
+	for _, item in ipairs(bucket) do
+		if item.id ~= marker_id then
+			times[#times + 1] = item.time
 		end
 	end
-	table.sort(times)
 	return times
 end
 
@@ -547,7 +595,7 @@ local function duplicate_tip(number, times, fps)
 	return "Cue number " .. tostring(number or "") .. " also appears on this executor at " .. listed
 end
 
-local function frame_index(seconds, fps)
+local function frame_number(seconds, fps)
 	local rate = frame_rate(fps)
 	local value = tonumber(seconds) or 0
 	local total = math.floor(math.abs(value) * rate + 1e-4)
@@ -563,7 +611,7 @@ local function time_clashes(rows, fps)
 		local folder = row.folder
 		if folder ~= nil and folder ~= "" then
 			local time = tonumber(row.time) or 0
-			local key = folder .. "\0" .. frame_index(time, fps)
+			local key = folder .. "\0" .. frame_number(time, fps)
 			local group = groups[key]
 			if not group then
 				groups[key] = {
@@ -610,6 +658,7 @@ end
 
 return {
 	visible = visible,
+	frame_index = frame_index,
 	last_played = last_played,
 	time_text = time_text,
 	parse_clock = parse_clock,

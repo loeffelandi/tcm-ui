@@ -294,8 +294,9 @@ local function slice(body, start_text, stop_text)
 	return body:sub(start_at, stop_at - 1)
 end
 
+local create_body = slice(host_body, "local function create_cue_item", "\n\tlocal function ")
 local add_body = slice(host_body, "function host.add_cue_item", "\n\tfunction host.")
-if not add_body or not add_body:find("timeline.item_line", 1, true) or not add_body:find("apply_planned_lengths", 1, true) then
+if not create_body or not create_body:find("timeline.item_line", 1, true) or not add_body or not add_body:find("create_cue_item", 1, true) or not add_body:find("apply_planned_lengths", 1, true) then
 	fail("add_cue_item does not write the take name and the planned length")
 end
 local delete_body = slice(host_body, "function host.delete_cue", "\n\tfunction host.")
