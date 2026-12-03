@@ -241,8 +241,8 @@ else
 	if not menu_body:find("##rename-syntax", 1, true) or not menu_body:find('host.rename_cues(chosen, rename_text, "")', 1, true) then
 		fail("the row menu has no rename syntax")
 	end
-	if not menu_body:find('MenuItem(ctx, "Renumber"', 1, true) then
-		fail("the row menu has no renumber item")
+	if menu_body:find('MenuItem(ctx, "Renumber"', 1, true) or menu_body:find("Renumber###", 1, true) then
+		fail("renumber still sits in the row menu")
 	end
 	if not menu_body:find('BeginMenu(ctx, "Help")', 1, true) or not menu_body:find("test 1x2 repeats", 1, true) or not menu_body:find("11x2/0.5 repeats two", 1, true) or not menu_body:find("11.2 x4/0.2 repeats four", 1, true) then
 		fail("the row menu has no syntax help")
@@ -254,20 +254,27 @@ end
 if cues_script:find('BeginPopupModal(ctx, "Rename###tcm-rename"', 1, true) or cues_script:find("Name##rename-modal", 1, true) then
 	fail("the rename modal is still there")
 end
-for _, needle in ipairs({
-	'BeginPopupModal(ctx, "Renumber###tcm-renumber"',
-	"##renumber-syntax",
-	"host.number_cues(modal_chosen, renumber_text)",
-	'commit("TCM Renumber"',
-	'Button(ctx, "Renumber")',
-}) do
-	if not cues_script:find(needle, 1, true) then
-		fail("the renumber modal is missing " .. needle)
-	end
+if not cues_script:find('commit("TCM Number"', 1, true) or not cues_script:find("host.number_cues(chosen, cue_text)", 1, true) then
+	fail("the cue cell does not number the selection")
 end
-if cues_script:find("Step##number-modal", 1, true) or cues_script:find("Interval##number-modal", 1, true) then
-	fail("renumber still has separate fields")
+if not cues_script:find('kind == "warn"', 1, true) or not cues_script:find("view.duplicate_times", 1, true) or not cues_script:find("view.duplicate_tip", 1, true) then
+	fail("the cue cell has no duplicate warning")
 end
+local same = {
+	{ marker_id = 1, time = 2, folder = "Main", cue_number = "1" },
+	{ marker_id = 2, time = 5, folder = "Main", cue_number = "1" },
+	{ marker_id = 3, time = 8, folder = "Main", cue_number = "1" },
+	{ marker_id = 4, time = 3, folder = "Wash", cue_number = "1" },
+	{ marker_id = 5, time = 4, folder = "Main", cue_number = "" },
+	{ marker_id = 6, time = 6, folder = "Main", cue_number = "" },
+}
+local dup = view.duplicate_times(same, 2)
+eq(#dup, 2, "same executor shares two other times")
+eq(dup[1], 2, "earlier duplicate time")
+eq(dup[2], 8, "later duplicate time")
+eq(view.duplicate_tip(dup), "2.000, 8.000", "duplicate times use three decimals")
+eq(#view.duplicate_times(same, 4), 0, "another executor is not a duplicate")
+eq(#view.duplicate_times(same, 5), 0, "an empty number is not a duplicate")
 local host_file = assert(io.open("src/reaper_host.lua", "r"))
 local host_src = host_file:read("*a")
 host_file:close()

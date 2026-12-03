@@ -57,9 +57,6 @@ local edit_field = {}
 local selected = {}
 local anchor = nil
 local rename_text = ""
-local renumber_text = ""
-local modal_request = nil
-local modal_chosen = nil
 local search_text = ""
 local filter_executor = false
 local filter_track = false
@@ -391,6 +388,12 @@ local function paint_icon(kind, x, y, color)
 		line(x + 2, y + 10, x + 9, y + 3)
 		line(x + 8, y + 2, x + 11, y + 5)
 		line(x + 2, y + 10, x + 4, y + 10)
+	elseif kind == "warn" then
+		line(x + 6, y + 1, x + 1, y + 11)
+		line(x + 6, y + 1, x + 11, y + 11)
+		line(x + 1, y + 11, x + 11, y + 11)
+		line(x + 6, y + 4, x + 6, y + 7)
+		line(x + 6, y + 9, x + 6, y + 10)
 	elseif kind == "gear" then
 		reaper.ImGui_DrawList_AddCircle(draw, x + 6, y + 6, 2.4, color, 12, 1.4)
 		line(x + 6, y + 1, x + 6, y + 3)
@@ -937,11 +940,40 @@ local function draw_rows(drawn, all_rows, show_executor, position, marked, do_sc
 				executor_cell(row)
 			end
 			next_cell(row, "Cue")
+			local cue_token = tostring(marker_id) .. "cue_number"
 			local cue_changed, cue_text = field_cell(marker_id, "cue_number", row.cue_number or "", row.hit)
+			if not edit_field[cue_token] and reaper.ImGui_GetItemRectMin then
+				local others = view.duplicate_times(all_rows, marker_id)
+				if #others > 0 then
+					local _, min_y = reaper.ImGui_GetItemRectMin(ctx)
+					local max_x, max_y = reaper.ImGui_GetItemRectMax(ctx)
+					paint_icon("warn", max_x - 16, min_y + 2, icon_idle())
+					if reaper.ImGui_IsMouseHoveringRect(ctx, max_x - 16, min_y, max_x, max_y) then
+						reaper.ImGui_SetTooltip(ctx, view.duplicate_tip(others))
+					end
+				end
+			end
 			if cue_changed then
-				commit("TCM Cue", function()
-					host.apply_cue_fields(marker_id, { cue_number = cue_text })
-				end)
+				local ids = target_ids(all_rows, marker_id)
+				if #ids > 1 then
+					local wanted = {}
+					for _, id in ipairs(ids) do
+						wanted[id] = true
+					end
+					local chosen = {}
+					for _, cue in ipairs(all_rows or {}) do
+						if cue.marker_id and wanted[cue.marker_id] then
+							chosen[#chosen + 1] = cue
+						end
+					end
+					commit("TCM Number", function()
+						host.number_cues(chosen, cue_text)
+					end)
+				else
+					commit("TCM Cue", function()
+						host.apply_cue_fields(marker_id, { cue_number = cue_text })
+					end)
+				end
 			end
 			next_cell(row, "Name")
 			local name_changed, name_text = field_cell(marker_id, "cue_name", row.cue_name or "", row.hit)
@@ -1003,41 +1035,9 @@ local function draw_rows(drawn, all_rows, show_executor, position, marked, do_sc
 	reaper.ImGui_EndTable(ctx)
 end
 
-local function modal_flags()
-	local flags = 0
-	if reaper.ImGui_WindowFlags_AlwaysAutoResize then
-		flags = reaper.ImGui_WindowFlags_AlwaysAutoResize()
-	end
-	return flags
-end
-
 local function close_modal()
 	if reaper.ImGui_CloseCurrentPopup then
 		reaper.ImGui_CloseCurrentPopup(ctx)
-	end
-end
-
-function draw_cue_modals()
-	local flags = modal_flags()
-	if reaper.ImGui_BeginPopupModal(ctx, "Renumber###tcm-renumber", true, flags) then
-		local _, next_syntax
-		if reaper.ImGui_InputTextWithHint then
-			_, next_syntax = reaper.ImGui_InputTextWithHint(ctx, "##renumber-syntax", "11.2 x4/0.2", renumber_text)
-		else
-			_, next_syntax = reaper.ImGui_InputText(ctx, "##renumber-syntax", renumber_text)
-		end
-		renumber_text = next_syntax
-		if reaper.ImGui_Button(ctx, "Renumber") then
-			commit("TCM Renumber", function()
-				host.number_cues(modal_chosen, renumber_text)
-			end)
-			close_modal()
-		end
-		reaper.ImGui_SameLine(ctx)
-		if reaper.ImGui_Button(ctx, "Cancel") then
-			close_modal()
-		end
-		reaper.ImGui_EndPopup(ctx)
 	end
 end
 
@@ -1090,10 +1090,6 @@ function row_menu_body(all_rows)
 				host.rename_cues(chosen, rename_text, "")
 			end)
 			close_modal()
-		end
-		if reaper.ImGui_MenuItem(ctx, "Renumber", "", false) then
-			modal_request = "renumber"
-			modal_chosen = chosen
 		end
 		if reaper.ImGui_Separator then
 			reaper.ImGui_Separator(ctx)
@@ -1316,11 +1312,6 @@ local function loop()
 			row_menu_body(list_rows)
 			reaper.ImGui_EndPopup(ctx)
 		end
-		if modal_request == "renumber" then
-			reaper.ImGui_OpenPopup(ctx, "Renumber###tcm-renumber")
-		end
-		modal_request = nil
-		draw_cue_modals()
 		if not row_menu_open and color_undo == "cue-row" then
 			end_color_undo()
 		end

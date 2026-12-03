@@ -404,6 +404,34 @@ local function insert_time(rows, marker_id, place)
 	return time + 1
 end
 
+local function duplicate_times(rows, marker_id)
+	local cue
+	for _, row in ipairs(rows or {}) do
+		if row.marker_id == marker_id then
+			cue = row
+		end
+	end
+	if not cue or (cue.cue_number or "") == "" then
+		return {}
+	end
+	local times = {}
+	for _, row in ipairs(rows or {}) do
+		if row.marker_id ~= marker_id and (row.folder or "") == (cue.folder or "") and (row.cue_number or "") == cue.cue_number then
+			times[#times + 1] = tonumber(row.time) or 0
+		end
+	end
+	table.sort(times)
+	return times
+end
+
+local function duplicate_tip(times)
+	local parts = {}
+	for _, time in ipairs(times or {}) do
+		parts[#parts + 1] = string.format("%.3f", time)
+	end
+	return table.concat(parts, ", ")
+end
+
 local function folder_of(rows, marker_id)
 	for _, row in ipairs(rows or {}) do
 		if row.marker_id == marker_id then
@@ -432,6 +460,8 @@ return {
 	menu_targets = menu_targets,
 	row_tint = row_tint,
 	insert_time = insert_time,
+	duplicate_times = duplicate_times,
+	duplicate_tip = duplicate_tip,
 	color_menu = color_menu,
 	gap_text = gap_text,
 	delta_text = delta_text,

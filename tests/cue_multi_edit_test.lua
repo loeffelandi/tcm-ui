@@ -134,8 +134,8 @@ same(cue_numbers(series(6, "9", "9"), "11.2 x4/0.2"), {
 
 for _, rejected in ipairs({ "1/0.009", "1/0", "1/-1", "abc", "" }) do
 	same(cue_numbers(series(6, "1", "9"), rejected), {
-		"1", "9", "9", "9", "9", "9",
-	}, "rejected syntax " .. rejected)
+		rejected, rejected, rejected, rejected, rejected, rejected,
+	}, "text that is not syntax copies " .. rejected)
 end
 
 if failures > 0 then

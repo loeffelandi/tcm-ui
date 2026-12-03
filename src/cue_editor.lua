@@ -217,13 +217,6 @@ local function format_scaled(value, scale)
 	return whole .. "." .. frac
 end
 
-local function stored_number(cue)
-	if cue.cue_number == nil then
-		return ""
-	end
-	return tostring(cue.cue_number)
-end
-
 local function parse_renumber(text)
 	text = trim(text)
 	local start, block, step = text:match("^(%d+%.?%d*)%s*x%s*(%d+)%s*/%s*(%d+%.?%d*)$")
@@ -264,25 +257,23 @@ local function number_cues(cues, syntax)
 		end
 		return rows
 	end
-	local function unchanged()
-		local numbers = {}
-		for index, cue in ipairs(ordered) do
-			numbers[index] = stored_number(cue)
-		end
-		return pack(numbers)
-	end
 	if #ordered == 0 then
 		return {}
 	end
-	local start_text, step_text, block_text = parse_renumber(syntax)
+	local typed = syntax == nil and "" or tostring(syntax)
+	local function copied()
+		local numbers = {}
+		for index = 1, #ordered do
+			numbers[index] = typed
+		end
+		return pack(numbers)
+	end
+	local start_text, step_text, block_text = parse_renumber(typed)
 	local start_whole, start_frac = decimal_parts(start_text or "")
 	local step_whole, step_frac = step_parts(step_text or "")
 	local cycle = tonumber(block_text)
-	if block_text and (not cycle or cycle < 1) then
-		return unchanged()
-	end
-	if not start_whole or not step_whole then
-		return unchanged()
+	if not start_text or not start_whole or not step_whole or (block_text and (not cycle or cycle < 1)) then
+		return copied()
 	end
 	local scale = math.max(#start_frac, #step_frac)
 	local start_i = scaled(start_whole, start_frac, scale)
