@@ -280,6 +280,30 @@ for _, needle in ipairs({ "Search", "Filter", "Live", "Settings", "Syntax", "Hel
 	calls(cues_script, needle, "cue list is missing " .. needle)
 end
 calls(cues_script, "view.select_all(displayed)", "command a does not select the drawn rows")
+local escape_branch = slice(cues_script, "menus.escape_chord(ui)", "input.forward(ui)")
+if not escape_branch or not escape_branch:find("window_state.clear(state)", 1, true) then
+	fail("escape does not clear the selection before forwarding")
+end
+local escape_chord = slice(cues_script, "local function escape_chord", "local function row_menu_body")
+if not escape_chord or not escape_chord:find("if not ui.reaper.ImGui_IsKeyPressed or not ui.reaper.ImGui_Key_Escape then", 1, true) then
+	fail("escape runs when the key query is missing")
+end
+if not escape_chord:find("window_state.selection_count(ui.state) < 1", 1, true) then
+	fail("escape clears an empty selection")
+end
+local held = slice(cues_script, "ui.popup_held = menu_keys", "grid.layout")
+if not held or not held:find("toolbar.draw(ui)", 1, true) then
+	fail("the menu flag is not set before the toolbar")
+end
+local gap = slice(cues_script, "local function place_at_right", "local function help_button")
+calls(gap, "window_state.clear(ui.state)", "the toolbar gap does not clear the selection")
+calls(gap, "ui.input.plain(ui)", "the toolbar gap accepts a modified click")
+calls(gap, "not ui.popup_held", "the toolbar gap ignores an open menu")
+calls(gap, "not ui.block_shortcuts", "the toolbar gap ignores a shortcut block")
+local live = slice(cues_script, "local function live_button", "local function jump_button")
+if not live or live:find("clear", 1, true) then
+	fail("a click on live clears the selection")
+end
 calls(cues_script, "menus.confirm_delete(ui, menus.selected_ids(ui, ui.list_rows))", "command backspace does not delete the selection")
 calls(cues_script, "IsKeyPressed(ui.ctx, ui.reaper.ImGui_Key_Backspace(), false)", "command backspace does not read the backspace key")
 calls(cues_script, 'ui.host.rename_cues(chosen, name_text, "")', "the name cell does not rename the selection")

@@ -96,6 +96,28 @@ local function select_chord(ui)
 	return ui.reaper.ImGui_IsKeyPressed(ui.ctx, ui.reaper.ImGui_Key_A(), false)
 end
 
+local function escape_chord(ui)
+	if ui.block_shortcuts or ui.row_menu_open then
+		return false
+	end
+	if ui.reaper.ImGui_IsAnyItemActive and ui.reaper.ImGui_IsAnyItemActive(ui.ctx) then
+		return false
+	end
+	if not ui.reaper.ImGui_IsKeyPressed or not ui.reaper.ImGui_Key_Escape then
+		return false
+	end
+	if ui.reaper.ImGui_IsWindowFocused then
+		local flags = ui.reaper.ImGui_FocusedFlags_RootAndChildWindows and ui.reaper.ImGui_FocusedFlags_RootAndChildWindows() or 0
+		if not ui.reaper.ImGui_IsWindowFocused(ui.ctx, flags) then
+			return false
+		end
+	end
+	if window_state.selection_count(ui.state) < 1 then
+		return false
+	end
+	return ui.reaper.ImGui_IsKeyPressed(ui.ctx, ui.reaper.ImGui_Key_Escape(), false)
+end
+
 local function row_menu_body(ui, all_rows)
 	local ids = ui.view.menu_targets(ui.state.menu_rows or all_rows, ui.state.selected, ui.state.menu_id)
 	if ui.reaper.ImGui_MenuItem(ui.ctx, "Add above", "", false) then
@@ -179,6 +201,7 @@ return {
 	row_menu_body = row_menu_body,
 	delete_chord = delete_chord,
 	select_chord = select_chord,
+	escape_chord = escape_chord,
 	confirm_delete = confirm_delete,
 	selected_ids = selected_ids,
 	end_color_undo = end_color_undo,

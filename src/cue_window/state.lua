@@ -41,6 +41,11 @@ local function selection_count(state)
 	return count
 end
 
+local function clear(state)
+	state.selected = {}
+	state.anchor = nil
+end
+
 local function target_ids(state, rows, edited_id)
 	local list = rows
 	if type(rows) == "table" and rows.ordered and rows.at then
@@ -83,6 +88,7 @@ end
 return {
 	new = new,
 	selection_count = selection_count,
+	clear = clear,
 	target_ids = target_ids,
 	apply_patch = apply_patch,
 	note_unlinked = note_unlinked,

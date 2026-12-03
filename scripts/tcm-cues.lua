@@ -244,6 +244,7 @@ local function loop()
 			scroll_target = follow_scroll
 		end
 
+		ui.popup_held = menu_keys
 		toolbar.draw(ui)
 		grid.layout(ui, {
 			names = names,
@@ -296,6 +297,10 @@ local function loop()
 			end
 			state.selected = view.select_all(displayed)
 			state.anchor = view.first_shown(displayed)
+			hold_keys = true
+			steal_keys = false
+		elseif menus.escape_chord(ui) then
+			window_state.clear(state)
 			hold_keys = true
 			steal_keys = false
 		elseif state.edits_allowed and focused and not hold_keys and not was_holding then

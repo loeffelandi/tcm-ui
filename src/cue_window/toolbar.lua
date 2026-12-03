@@ -2,6 +2,7 @@
 -- This module keeps no state of its own.
 
 local editing = require("cue_window.editing")
+local window_state = require("cue_window.state")
 
 local function layout_button(ui, id, label, kind)
 	if ui.theme.icon_button(ui, label, kind, ui.state.layout == id, true, true) then
@@ -124,8 +125,14 @@ end
 local function place_at_right(ui, width)
 	ui.reaper.ImGui_SameLine(ui.ctx)
 	local avail = ui.reaper.ImGui_GetContentRegionAvail(ui.ctx)
-	if avail > width then
-		ui.reaper.ImGui_SetCursorPosX(ui.ctx, ui.reaper.ImGui_GetCursorPosX(ui.ctx) + avail - width)
+	local slack = avail - width
+	if slack > 0 then
+		local height = ui.reaper.ImGui_GetFrameHeight(ui.ctx)
+		local clicked = ui.reaper.ImGui_InvisibleButton(ui.ctx, "##toolbar-gap", slack, height)
+		if clicked and ui.input.plain(ui) and not ui.popup_held and not ui.block_shortcuts then
+			window_state.clear(ui.state)
+		end
+		ui.reaper.ImGui_SameLine(ui.ctx, 0, 0)
 	end
 end
 

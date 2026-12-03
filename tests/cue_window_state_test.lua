@@ -19,6 +19,18 @@ eq(window_state.selection_count(state), 1, "a false flag is not a selection")
 state.selected[9] = true
 eq(window_state.selection_count(state), 2, "two flags are two selections")
 
+local cleared = window_state.new()
+cleared.selected[4] = true
+cleared.selected[9] = false
+cleared.selected[-7] = true
+cleared.anchor = 4
+window_state.clear(cleared)
+eq(window_state.selection_count(cleared), 0, "a clear drops every id")
+eq(cleared.anchor, nil, "a clear drops the range start")
+eq(cleared.selected[4], nil, "a clear drops a normal id")
+eq(cleared.selected[9], nil, "a clear drops a false flag")
+eq(cleared.selected[-7], nil, "a clear drops a negative id")
+
 local rows = {
 	{ marker_id = 4 },
 	{ marker_id = 9 },
