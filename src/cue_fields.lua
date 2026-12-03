@@ -28,7 +28,7 @@ local function encode(fields, marker_id)
 		lines[#lines + 1] = "marker=" .. tostring(marker_id)
 	end
 	for _, key in ipairs(NOTE_KEYS) do
-		local value = tostring(fields[key] or ""):gsub("\n", " ")
+		local value = tostring(fields[key] or ""):gsub("\r", ""):gsub("\n", " ")
 		lines[#lines + 1] = key .. "=" .. value
 	end
 	return table.concat(lines, "\n")
@@ -55,6 +55,7 @@ local function classify(text)
 		lines[#lines] = nil
 	end
 	for _, line in ipairs(lines) do
+		line = line:gsub("\r", "")
 		local key, value = line:match("^([^=]+)=(.*)$")
 		if key and KNOWN_NOTE[key] then
 			cue = true

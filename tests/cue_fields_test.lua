@@ -28,6 +28,24 @@ eq(notes, "keep this\nunknown=line", "unknown lines stay in the notes")
 local again = fields.classify(stored)
 eq(again.cue_name, "spot", "the stored record classifies")
 
+local dirty = "marker=12\r\ncommand=Go\r\ncue_number=5.4\r\ncue_name=Pad Bump\r\nfade=3\r\n"
+local parsed, dirty_id = fields.classify(dirty)
+eq(dirty_id, 12, "a carriage return does not stick to the marker id")
+eq(parsed.command, "Go", "a carriage return does not stick to the command")
+eq(parsed.cue_number, "5.4", "a carriage return does not stick to the cue number")
+eq(parsed.cue_name, "Pad Bump", "a carriage return does not stick to the name")
+eq(parsed.fade, "3", "a carriage return does not stick to the fade")
+local syntax = require("marker_syntax")
+local wrote, written = syntax.write({
+	executor = "Main",
+	command = parsed.command,
+	cue_number = parsed.cue_number,
+	cue_name = "kept",
+	fade = parsed.fade,
+})
+eq(wrote, true, "a windows record can be written after it is read")
+eq(written, "{Main} <Go> 5.4 kept [fade=3]", "the written marker keeps the cue number and the new name")
+
 local plain_fields, plain_id, _, plain_notes, plain_changed = fields.migrate("", "just a note")
 eq(plain_fields, nil, "a note without cue keys is not a cue")
 eq(plain_id, nil, "a plain note has no marker")

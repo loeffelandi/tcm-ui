@@ -1477,10 +1477,11 @@ local function draw_rows(drawn, all_rows, show_executor, position, marked, do_sc
 				if cue_number == nil then
 					return true
 				end
+				local edited
 				commit("TCM Cue", function()
-					host.apply_cue_fields(marker_id, { cue_number = cue_number })
+					edited = host.apply_cue_fields(marker_id, { cue_number = cue_number })
 				end)
-				return true
+				return edited ~= nil and edited.accepted == true
 			end
 			local cue_changed, cue_text = field_cell(marker_id, "cue_number", row.cue_number or "", row.hit, cue_kind)
 			if not edit_field[cue_token] and reaper.ImGui_GetItemRectMin then
@@ -1499,9 +1500,10 @@ local function draw_rows(drawn, all_rows, show_executor, position, marked, do_sc
 			if cue_changed and edits_allowed then
 				edits.changed(cue_token, cue_text)
 				local _, applied, message = edits.take(cue_token)
-				if not applied and message then
+				if not applied then
 					notice = message
 					edit_field[cue_token] = true
+					edit_session[cue_token] = true
 				end
 			end
 			next_cell(row, "Name")
@@ -1524,18 +1526,20 @@ local function draw_rows(drawn, all_rows, show_executor, position, marked, do_sc
 					end)
 					return true
 				end
+				local edited
 				commit("TCM Cue", function()
-					host.apply_cue_fields(marker_id, { cue_name = name_text })
+					edited = host.apply_cue_fields(marker_id, { cue_name = name_text })
 				end)
-				return true
+				return edited ~= nil and edited.accepted == true
 			end
 			local name_changed, name_text = field_cell(marker_id, "cue_name", row.cue_name or "", row.hit)
 			if name_changed and edits_allowed then
 				edits.changed(name_token, name_text)
 				local _, applied, message = edits.take(name_token)
-				if not applied and message then
+				if not applied then
 					notice = message
 					edit_field[name_token] = true
+					edit_session[name_token] = true
 				end
 			end
 			next_cell(row, "Command")
