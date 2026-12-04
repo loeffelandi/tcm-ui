@@ -1,5 +1,7 @@
 local landing = require("marker_landing")
 local mr24 = require("fixtures.mr24")
+local fake = require("fake_reaper")
+local hostmod = require("reaper_host")
 
 local harness = require("harness")
 local fail, eq = harness.fail, harness.eq
@@ -101,5 +103,38 @@ local length_only = landing.follow({
 	{ id = 3, pos = 3.75, name = "2 bump 1" },
 })
 eq(#length_only, 0, "length does not move the marker")
+
+local function land_one_marker(reaper)
+	_G.reaper = reaper
+	local host = hostmod.new()
+	reaper.AddProjectMarker2(0, false, 1, 0, "Hero", -1, 0)
+	host.land_markers()
+	return reaper
+end
+
+local childless = land_one_marker(fake.new())
+eq(childless.CountTracks(0), 1, "landing creates one track")
+local childless_main = childless.GetTrack(0, 0)
+local _, childless_name = childless.GetTrackName(childless_main)
+eq(childless_name, "Main", "the created track is Main")
+eq(childless.CountTrackMediaItems(childless_main), 1, "the marker lands on Main")
+eq(childless.GetMediaTrackInfo_Value(childless_main, "I_FOLDERDEPTH"), 0, "a childless Main stays a plain track")
+
+local folder = fake.new()
+_G.reaper = folder
+folder.InsertTrackAtIndex(0, true)
+local folder_main = folder.GetTrack(0, 0)
+folder.GetSetMediaTrackInfo_String(folder_main, "P_NAME", "Main", true)
+folder.SetMediaTrackInfo_Value(folder_main, "I_FOLDERDEPTH", 1)
+folder.InsertTrackAtIndex(1, true)
+local folder_drums = folder.GetTrack(0, 1)
+folder.GetSetMediaTrackInfo_String(folder_drums, "P_NAME", "Drums", true)
+folder.SetMediaTrackInfo_Value(folder_drums, "I_FOLDERDEPTH", -1)
+local folder_host = hostmod.new()
+folder.AddProjectMarker2(0, false, 2, 0, "Hero", -1, 0)
+folder_host.land_markers()
+eq(folder.CountTracks(0), 2, "landing adds no second Main")
+eq(folder.CountTrackMediaItems(folder_main), 1, "the marker lands on the folder")
+eq(folder.GetMediaTrackInfo_Value(folder_main, "I_FOLDERDEPTH"), 1, "Main with a child stays a folder")
 
 harness.ok()

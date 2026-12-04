@@ -20,7 +20,16 @@ local function display(rate)
 	return rate
 end
 
+local function warning(rate)
+	if type(rate) ~= "number" or rate <= 0 or PRESET[rate] then
+		return nil
+	end
+	local nearest = math.floor(rate + 0.5)
+	return string.format("Hinweis: Projekt hat %g fps; die Timecode-Anzeige nutzt %d fps und unterstützt kein Drop-Frame.", rate, nearest)
+end
+
 return {
 	plan = plan,
 	display = display,
+	warning = warning,
 }

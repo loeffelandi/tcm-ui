@@ -352,6 +352,10 @@ local function status(ui, last_error)
 	if not state.edits_allowed then
 		ui.reaper.ImGui_Text(ui.ctx, "This window edits " .. ui.host.bound_label() .. ". Switch back to that project to edit.")
 	end
+	local rate_warning = ui.frames.warning(ui.host.frame_rate())
+	if rate_warning then
+		ui.reaper.ImGui_Text(ui.ctx, rate_warning)
+	end
 	if state.notice then
 		ui.reaper.ImGui_Text(ui.ctx, state.notice)
 	end
