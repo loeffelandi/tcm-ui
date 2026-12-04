@@ -285,6 +285,23 @@ for _, needle in ipairs({ "Search", "Filter", "Live", "Settings", "Syntax", "Hel
 	calls(cues_script, needle, "cue list is missing " .. needle)
 end
 calls(cues_script, "view.select_all(displayed)", "command a does not select the drawn rows")
+local dock = slice(cues_script, "if not dock_latched then", "if not focus_requested then")
+calls(dock, "ImGui_Cond_Always", "open does not force the bottom docker")
+calls(dock, "bottom_dock_id(reaper.DockGetPosition)", "placement does not ask for the bottom docker")
+calls(dock, "dock_latched = true", "the dock is forced on later frames")
+if dock:find("Cond_FirstUseEver", 1, true) or dock:find("Cond_Once", 1, true) or dock:find("SetNextWindowPos", 1, true) then
+	fail("position fights the docker")
+end
+local place = slice(cues_script, "if not focus_requested then", "ImGui_Begin")
+calls(place, "SetNextWindowFocus", "focus is not requested before begin")
+calls(place, "focus_requested = true", "the focus flag is not set on the open path")
+local after_begin = slice(cues_script, "ImGui_Begin", "reaper.defer(guarded)")
+if after_begin:find("SetNextWindowFocus", 1, true) then
+	fail("focus is requested again after begin")
+end
+if after_begin:find("SetNextWindowDockID", 1, true) then
+	fail("the docker is forced after begin")
+end
 local field_cell = slice(cues_script, "local function field_cell", "function take_number")
 if not field_cell or field_cell:find('key == "cue_name"', 1, true) then
 	fail("the name cell opts out of the selection highlight")

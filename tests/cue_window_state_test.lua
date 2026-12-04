@@ -31,6 +31,17 @@ eq(cleared.selected[4], nil, "a clear drops a normal id")
 eq(cleared.selected[9], nil, "a clear drops a false flag")
 eq(cleared.selected[-7], nil, "a clear drops a negative id")
 
+local function positions(map)
+	return function(index)
+		return map[index]
+	end
+end
+eq(window_state.bottom_dock_id(positions({ [2] = 0 })), ~2, "a bottom index becomes its complement")
+eq(window_state.bottom_dock_id(positions({ [0] = 1, [1] = 3 })), -1, "no bottom uses the first docker")
+eq(window_state.bottom_dock_id(nil), -1, "a missing query uses the first docker")
+eq(window_state.bottom_dock_id(positions({ [0] = -1, [3] = 0 })), ~3, "an unknown position is skipped")
+eq(window_state.bottom_dock_id(positions({ [4] = 0, [1] = 0 })), ~1, "the lowest bottom index wins")
+
 local rows = {
 	{ marker_id = 4 },
 	{ marker_id = 9 },

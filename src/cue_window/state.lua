@@ -46,6 +46,18 @@ local function clear(state)
 	state.anchor = nil
 end
 
+local function bottom_dock_id(dock_position)
+	if type(dock_position) ~= "function" then
+		return -1
+	end
+	for index = 0, 15 do
+		if dock_position(index) == 0 then
+			return ~index
+		end
+	end
+	return -1
+end
+
 local function frame_targets(state, rows)
 	if selection_count(state) < 2 then
 		return nil
@@ -116,6 +128,7 @@ return {
 	new = new,
 	selection_count = selection_count,
 	clear = clear,
+	bottom_dock_id = bottom_dock_id,
 	target_ids = target_ids,
 	frame_targets = frame_targets,
 	ids_for = ids_for,

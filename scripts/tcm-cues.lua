@@ -129,6 +129,8 @@ local font_pushed = false
 local window_open = false
 local last_error = nil
 local error_streak = 0
+local focus_requested = false
+local dock_latched = false
 
 local function close_frame()
 	if font_pushed then
@@ -187,26 +189,33 @@ local function loop()
 		input = false,
 	})
 	if not redraw.wants(gate, sample) then
-		if redraw.keep(reaper, ctx) then
-			host.follow_cue_items()
-			reaper.defer(guarded)
+		if not dock_latched then
+			if redraw.keep(reaper, ctx) then
+				host.follow_cue_items()
+				reaper.defer(guarded)
+			end
+			return
 		end
-		return
 	end
 	input.scope(ui, hold_keys or steal_keys, menu_keys)
 	ui.block_shortcuts = false
 	theme.push(ui)
-	reaper.ImGui_SetNextWindowDockID(ctx, 0, reaper.ImGui_Cond_Once())
-	reaper.ImGui_SetNextWindowPos(ctx, 120, 80, reaper.ImGui_Cond_Once())
-	reaper.ImGui_SetNextWindowSize(ctx, 1100, 680, reaper.ImGui_Cond_Once())
+	if not dock_latched then
+		dock_latched = true
+		reaper.ImGui_SetNextWindowDockID(ctx, window_state.bottom_dock_id(reaper.DockGetPosition), reaper.ImGui_Cond_Always())
+	end
+	if not focus_requested then
+		focus_requested = true
+		if reaper.ImGui_SetNextWindowFocus then
+			reaper.ImGui_SetNextWindowFocus(ctx)
+		end
+	end
 	local window_flags = 0
 	if reaper.ImGui_WindowFlags_NoNavInputs then
 		window_flags = reaper.ImGui_WindowFlags_NoNavInputs()
 	end
 	local visible, open = reaper.ImGui_Begin(ctx, "TCM Cues", true, window_flags)
-	-- Begin pushes the window even when it returns false. False only means the
-	-- body is skipped because the window is collapsed or clipped. End must
-	-- still pop that push, or the next frame cannot expand the window.
+	-- A false Begin still pushes the window, so End runs when it is collapsed.
 	window_open = true
 	if visible then
 		if ui_font then

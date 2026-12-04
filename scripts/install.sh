@@ -25,6 +25,10 @@ resource_path() {
 }
 
 reaper_bin() {
+	if [ -n "${TCM_REAPER:-}" ]; then
+		printf '%s\n' "$TCM_REAPER"
+		return
+	fi
 	case "$(uname -s)" in
 	Darwin)
 		printf '%s\n' "/Applications/REAPER.app/Contents/MacOS/REAPER"
@@ -211,7 +215,14 @@ write_loader() {
 	target=$2
 	cat > "$scripts/$name" <<EOF
 -- Installed by TCM-UI. Loads the checkout this script was generated from.
-dofile([[$lua_root/scripts/$target]])
+local source = [[$lua_root/scripts/$target]]
+local file = io.open(source, "r")
+if not file then
+	reaper.MB("TCM-UI checkout was not found:\n" .. source .. "\nRun scripts/install.sh again.", "TCM-UI", 0)
+	return
+end
+file:close()
+dofile(source)
 EOF
 }
 
@@ -219,6 +230,12 @@ write_loader "tcm-cues.lua" "tcm-cues.lua"
 write_loader "tcm-new-cue.lua" "tcm-new-cue.lua"
 write_loader "tcm-track-color.lua" "tcm-track-color.lua"
 write_loader "tcm-executor-mode.lua" "tcm-executor-mode.lua"
+write_loader "tcm-arrange.lua" "tcm-arrange.lua"
+
+skip_startup=false
+if [ "${TCM_SKIP_STARTUP:-}" = "1" ]; then
+	skip_startup=true
+fi
 
 cat > "$scripts/tcm-finish-install.lua" <<EOF
 -- One shot from scripts/install.sh. Registers the scripts and opens the cue list.
@@ -226,6 +243,7 @@ local cues = [[$lua_scripts/tcm-cues.lua]]
 local new_cue = [[$lua_scripts/tcm-new-cue.lua]]
 local track_color = [[$lua_scripts/tcm-track-color.lua]]
 local executor_mode = [[$lua_scripts/tcm-executor-mode.lua]]
+local arrange = [[$lua_scripts/tcm-arrange.lua]]
 local report_path = [[$lua_report]]
 
 local function named_id(command)
@@ -239,18 +257,45 @@ local function named_id(command)
 	return "_" .. name
 end
 
+local skip_startup = $skip_startup
+
+local function previous_startup()
+	if not reaper.NF_GetGlobalStartupAction then
+		return "unknown", ""
+	end
+	local ok, desc, cmd = reaper.NF_GetGlobalStartupAction()
+	if not ok or type(cmd) ~= "string" or cmd == "" then
+		return "unknown", ""
+	end
+	if type(desc) ~= "string" or desc == "" then
+		desc = cmd
+	end
+	return desc, cmd
+end
+
 reaper.AddRemoveReaScript(true, 0, new_cue, true)
 reaper.AddRemoveReaScript(true, 0, track_color, true)
 reaper.AddRemoveReaScript(true, 0, executor_mode, true)
+reaper.AddRemoveReaScript(true, 0, arrange, true)
 local cues_command = reaper.AddRemoveReaScript(true, 0, cues, true)
 local startup_id = named_id(cues_command)
-local startup_ok = false
-if startup_id ~= "" and reaper.NF_SetGlobalStartupAction then
-	startup_ok = reaper.NF_SetGlobalStartupAction(startup_id) and true or false
-end
+local previous_desc, previous_cmd = previous_startup()
 local file = io.open(report_path, "w")
 if file then
-	file:write("startup " .. tostring(startup_ok) .. " " .. startup_id .. "\n")
+	if previous_cmd ~= "" then
+		file:write("startup previous " .. previous_desc .. " " .. previous_cmd .. "\n")
+	else
+		file:write("startup previous unknown\n")
+	end
+	if skip_startup then
+		file:write("startup skipped 1\n")
+	else
+		local startup_ok = false
+		if startup_id ~= "" and reaper.NF_SetGlobalStartupAction then
+			startup_ok = reaper.NF_SetGlobalStartupAction(startup_id) and true or false
+		end
+		file:write("startup set " .. tostring(startup_ok) .. " " .. startup_id .. "\n")
+	end
 	file:close()
 end
 dofile([[$lua_root/scripts/tcm-cues.lua]])
@@ -272,10 +317,15 @@ if [ ! -x "$reaper" ] && [ ! -f "$reaper" ]; then
 fi
 
 rm -f "$report"
+launch_log=$(mktemp)
+launch_status=0
 if [ "$running" -eq 1 ]; then
-	"$reaper" "$scripts/tcm-finish-install.lua" >/dev/null 2>&1 || true
+	set +e
+	"$reaper" "$scripts/tcm-finish-install.lua" >"$launch_log" 2>&1
+	launch_status=$?
+	set -e
 else
-	"$reaper" "$scripts/tcm-finish-install.lua" >/dev/null 2>&1 &
+	"$reaper" "$scripts/tcm-finish-install.lua" >"$launch_log" 2>&1 &
 fi
 
 i=0
@@ -290,6 +340,25 @@ done
 if [ -f "$report" ]; then
 	printf '%s\n' "TCM-UI is installed. The cue list opens with REAPER."
 	cat "$report"
+	if grep -q '^startup skipped 1$' "$report"; then
+		printf '%s\n' "The startup action was left alone."
+	else
+		printf '%s\n' "Restore the previous startup action from the Actions window with SWS/S&M: Set global startup action and the previous command id. Clear it with SWS/S&M: Clear global startup action."
+	fi
+	if [ "$launch_status" -ne 0 ]; then
+		printf '%s\n' "REAPER output:"
+		printf '%s\n' "Report path: $report"
+		cat "$launch_log"
+	fi
+	rm -f "$launch_log"
 else
 	printf '%s\n' "Scripts are installed. REAPER did not finish the setup. Quit REAPER and run Scripts/TCM-UI/tcm-finish-install.lua once."
+	printf '%s\n' "Report path: $report"
+	printf '%s\n' "REAPER output:"
+	cat "$launch_log"
+	rm -f "$launch_log"
+	if [ "$launch_status" -ne 0 ]; then
+		exit "$launch_status"
+	fi
+	exit 1
 fi
