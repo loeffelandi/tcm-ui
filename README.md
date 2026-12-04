@@ -1,4 +1,4 @@
-# tcm-ui
+# TCM-UI
 
 TCM-UI is a REAPER extension for Timecode Mate shows. One open project is one song. An executor is a folder track, and the cue list docked under the arrange view edits the marker Timecode Mate reads.
 
