@@ -7,11 +7,11 @@ local fail, eq = harness.fail, harness.eq
 local rate_25 = frames.plan(25)
 local rate_30 = frames.plan(30)
 eq(rate_25 and rate_25.base, 25, "25 base")
-eq(rate_25 and rate_25.preset, 2, "25 preset")
 eq(rate_25 and rate_25.drop, 0, "25 drop")
 eq(rate_30 and rate_30.base, 30, "30 base")
-eq(rate_30 and rate_30.preset, 5, "30 preset")
 eq(rate_30 and rate_30.drop, 0, "30 drop")
+eq(rate_25 and rate_25.preset, nil, "25 writes no time-display preset")
+eq(rate_30 and rate_30.preset, nil, "30 writes no time-display preset")
 eq(frames.plan(24), nil, "24 is not a choice")
 eq(frames.plan(0), nil, "zero is not a choice")
 eq(frames.display(nil), 30, "missing rate")
@@ -93,6 +93,19 @@ end
 if not host_body:find("projfrbase", 1, true) then
 	fail("host does not write projfrbase")
 end
+if host_body:find("projtimemode2", 1, true) then
+	fail("host changes the time display when it sets the frame rate")
+end
+
+local fake = require("fake_reaper")
+local hostmod = require("reaper_host")
+_G.reaper = fake.new()
+local fake_host = hostmod.new()
+eq(fake_host.set_frame_rate(25), true, "25 is accepted")
+eq(fake_host.frame_rate(), 25, "25 is the project rate")
+eq(_G.reaper.config.projfrbase, 25, "projfrbase is 25")
+eq(_G.reaper.config.projfrdrop, 0, "the rate is non-drop")
+eq(_G.reaper.config.projtimemode2, nil, "the time display stays untouched")
 
 local script = assert(io.open("src/cue_window/toolbar.lua", "r"))
 local script_body = script:read("*a")

@@ -7,7 +7,7 @@
 
 ## 2. Verify the presets
 
-- [ ] 2.1 In REAPER, set 25 and 30 through the settings control. Verify ruler and transport show H:M:S:F (the `projtimemode2` presets 2 and 5). Record the result here.
+- [x] 2.1 In REAPER, set 25 and 30 through the settings control. Verify the project reports the chosen rate, the time display keeps the unit that was already set (no switch to measures), and edits stay allowed. Record the result here. The operator switched 25/30; the rate follows and the time display keeps its unit.
 
 ## 3. Check
 

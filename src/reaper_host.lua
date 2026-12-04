@@ -421,7 +421,6 @@ local function new()
 			return false
 		end
 		reaper.SNM_SetIntConfigVar("projfrbase", plan.base)
-		reaper.SNM_SetIntConfigVar("projtimemode2", plan.preset)
 		reaper.SNM_SetIntConfigVar("projfrdrop", plan.drop)
 		if reaper.UpdateTimeline then
 			reaper.UpdateTimeline()

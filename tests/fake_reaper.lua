@@ -4,6 +4,8 @@ local function new()
 	local reaper = {
 		undo_blocks = {},
 		fail_next_marker = false,
+		project_frame_rate = 30,
+		config = {},
 	}
 	local tracks = {}
 	local markers = {}
@@ -339,6 +341,22 @@ local function new()
 
 	function reaper.SetEditCurPos()
 		return true
+	end
+
+	function reaper.TimeMap_curFrameRate()
+		return reaper.project_frame_rate
+	end
+
+	function reaper.SNM_SetIntConfigVar(name, value)
+		reaper.config[name] = value
+		if name == "projfrbase" then
+			reaper.project_frame_rate = value
+		end
+		bump()
+		return true
+	end
+
+	function reaper.UpdateTimeline()
 	end
 
 	function reaper.UpdateArrange()

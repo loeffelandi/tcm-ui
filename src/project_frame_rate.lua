@@ -10,7 +10,7 @@ local function plan(rate)
 	if not preset then
 		return nil
 	end
-	return { base = rate, preset = preset, drop = 0 }
+	return { base = rate, drop = 0 }
 end
 
 local function display(rate)
