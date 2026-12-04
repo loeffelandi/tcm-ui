@@ -334,6 +334,23 @@ calls(settings_menu, "Land markers", "settings is missing Land markers")
 calls(settings_menu, "place_unlinked_markers", "Land markers does not place markers")
 calls(settings_menu, "frame_control(ui)", "settings dropped Framerate")
 calls(settings_menu, "syntax_control(ui)", "settings dropped Syntax")
+local right_tools = slice(cues_script, "local function right_tools", "local function draw")
+calls(right_tools, "export_button(ui)\n\tsettings_menu(ui)", "Export markers is not immediately before the settings gear")
+calls(right_tools, "local width = 22 + spacing + 12 + spacing + 22 + spacing + 22", "the export icon is missing from the right cluster width")
+if right_tools:find("local width = 22 + spacing + 12 + spacing + 22\n", 1, true) then
+	fail("the right cluster width ignores the export icon")
+end
+local gear_at = right_tools:find("settings_menu(ui)", 1, true)
+local after_gear = gear_at and right_tools:sub(gear_at + #"settings_menu(ui)") or ""
+if after_gear:find("icon_button", 1, true) or after_gear:find("help_button", 1, true) or after_gear:find("export_button", 1, true) then
+	fail("the settings gear is not the last control")
+end
+local export_button = slice(cues_script, "local function export_button", "local function settings_menu")
+calls(export_button, 'icon_button(ui, "Export markers", "export", false, true, true)', "Export markers is not an idle icon")
+local theme = assert(io.open("src/cue_window/theme.lua", "r"))
+local theme_body = theme:read("*a")
+theme:close()
+calls(theme_body, 'kind == "export"', "the export icon is not drawn")
 calls(cues_script, "view.select_all(displayed)", "command a does not select the drawn rows")
 calls(cues_script, "state.active_rows = active", "side by side does not gather every column")
 calls(cues_script, "state.active_rows = shown.filtered", "the list layout does not set its rows")

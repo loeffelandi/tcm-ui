@@ -145,6 +145,13 @@ local function paint_icon(ui, kind, x, y, color)
 		line(x + 1, y + 11, x + 11, y + 11)
 		line(x + 6, y + 4, x + 6, y + 7)
 		line(x + 6, y + 9, x + 6, y + 10)
+	elseif kind == "export" then
+		line(x + 1, y + 7, x + 1, y + 11)
+		line(x + 1, y + 11, x + 11, y + 11)
+		line(x + 11, y + 11, x + 11, y + 7)
+		line(x + 6, y + 1, x + 6, y + 8)
+		line(x + 3, y + 4, x + 6, y + 1)
+		line(x + 9, y + 4, x + 6, y + 1)
 	elseif kind == "gear" then
 		ui.reaper.ImGui_DrawList_AddCircle(draw, x + 6, y + 6, 2.4, color, 12, 1.4)
 		line(x + 6, y + 1, x + 6, y + 3)

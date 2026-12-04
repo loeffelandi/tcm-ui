@@ -250,6 +250,48 @@ local function exec_config_modal(ui)
 	ui.reaper.ImGui_EndPopup(ui.ctx)
 end
 
+local EXPORT_ACTION = "Markers/Regions: Export markers/regions to file"
+
+local function command_named(api, wanted)
+	if not api.CF_EnumerateActions then
+		return nil
+	end
+	local index = 0
+	while index < 20000 do
+		local command, name = api.CF_EnumerateActions(0, index, "")
+		if type(command) ~= "number" or command <= 0 then
+			return nil
+		end
+		if name == wanted then
+			return command
+		end
+		index = index + 1
+	end
+	return nil
+end
+
+local function export_markers(ui)
+	if not ui.state.edits_allowed then
+		return
+	end
+	local command = ui.export_command
+	if type(command) ~= "number" or command <= 0 then
+		command = command_named(ui.reaper, EXPORT_ACTION)
+	end
+	if type(command) ~= "number" or command <= 0 then
+		ui.state.notice = "Marker export is not available."
+		return
+	end
+	ui.export_command = command
+	ui.reaper.Main_OnCommand(command, 0)
+end
+
+local function export_button(ui)
+	if ui.theme.icon_button(ui, "Export markers", "export", false, true, true) then
+		export_markers(ui)
+	end
+end
+
 local function settings_menu(ui)
 	if ui.theme.icon_button(ui, "Settings", "gear", false, false, true) then
 		ui.reaper.ImGui_OpenPopup(ui.ctx, "settings")
@@ -273,7 +315,7 @@ local function right_tools(ui)
 		end
 	end
 	local clashes = ui.clashes or ui.view.time_clashes(ui.host.list_cue_rows(), ui.host.frame_rate(), ui.host.project_state(), ui.state.live)
-	local width = 22 + spacing + 12 + spacing + 22
+	local width = 22 + spacing + 12 + spacing + 22 + spacing + 22
 	if #clashes > 0 then
 		width = width + 22 + spacing
 	end
@@ -294,6 +336,7 @@ local function right_tools(ui)
 	end
 	help_button(ui)
 	toolbar_split(ui)
+	export_button(ui)
 	settings_menu(ui)
 end
 
@@ -387,4 +430,5 @@ end
 return {
 	draw = draw,
 	status = status,
+	export_markers = export_markers,
 }

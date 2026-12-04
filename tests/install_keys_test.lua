@@ -108,6 +108,7 @@ local manual_lines = {
 	"lands unlinked markers",
 	"hides the ruler marker lane",
 	"Settings contains Land markers",
+	"The toolbar icon Export markers opens REAPER's marker and region export.",
 	"is the follow loop",
 }
 for _, line in ipairs(manual_lines) do

@@ -12,7 +12,7 @@ Live follows the playhead. With Chase on, the open tab follows the executor at t
 
 Suggested shortcut: Command-Shift-C. On a machine that is not macOS the same suggestion is Ctrl-Shift-C. The install sets this action as the startup action, unless `TCM_SKIP_STARTUP=1` is set, so the list opens again on the next launch.
 
-Opening the list lands unlinked markers and hides the ruler marker lane. Settings contains Land markers to run that again.
+Opening the list lands unlinked markers and hides the ruler marker lane. Settings contains Land markers to run that again. The toolbar icon Export markers opens REAPER's marker and region export.
 
 An idle cue list passes a main shortcut through. While the list is focused, no text cell is being edited, and no menu is open, a main shortcut runs in REAPER. C still creates a cue. Two keys stay with the list: Escape clears a cue selection when one exists, and Command-A selects the cues that window is showing.
 
