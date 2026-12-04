@@ -3,6 +3,7 @@
 local function new()
 	local reaper = {
 		undo_blocks = {},
+		undo_flags = {},
 		fail_next_marker = false,
 		project_frame_rate = 30,
 		config = {},
@@ -15,7 +16,110 @@ local function new()
 	local state = 1
 	local undo_open = 0
 	local undo_marks = {}
+	local undo_stack = {}
 	local selected_items = {}
+
+	local function copy_pairs(source)
+		local out = {}
+		for key, value in pairs(source or {}) do
+			out[key] = value
+		end
+		return out
+	end
+
+	local function take_snapshot()
+		local copied_tracks = {}
+		for _, track in ipairs(tracks) do
+			local items = {}
+			for _, item in ipairs(track.items) do
+				items[#items + 1] = {
+					position = item.position,
+					length = item.length,
+					fadein = item.fadein,
+					fadein_auto = item.fadein_auto,
+					color = item.color,
+					strings = copy_pairs(item.strings),
+					take = copy_pairs(item.take),
+				}
+			end
+			copied_tracks[#copied_tracks + 1] = {
+				name = track.name,
+				depth = track.depth,
+				color = track.color,
+				strings = copy_pairs(track.strings),
+				items = items,
+			}
+		end
+		local copied_markers = {}
+		for index, marker in ipairs(markers) do
+			copied_markers[index] = {
+				id = marker.id,
+				pos = marker.pos,
+				name = marker.name,
+				color = marker.color,
+			}
+		end
+		return {
+			tracks = copied_tracks,
+			markers = copied_markers,
+			ext = copy_pairs(ext),
+			state = state,
+			next_marker_id = next_marker_id,
+			next_guid = next_guid,
+		}
+	end
+
+	local function restore(snap)
+		for index = #tracks, 1, -1 do
+			tracks[index] = nil
+		end
+		for index, track in ipairs(snap.tracks) do
+			local items = {}
+			local restored = {
+				name = track.name,
+				depth = track.depth,
+				color = track.color,
+				strings = copy_pairs(track.strings),
+				items = items,
+			}
+			for _, item in ipairs(track.items) do
+				items[#items + 1] = {
+					track = restored,
+					position = item.position,
+					length = item.length,
+					fadein = item.fadein,
+					fadein_auto = item.fadein_auto,
+					color = item.color,
+					strings = copy_pairs(item.strings),
+					take = copy_pairs(item.take),
+				}
+			end
+			tracks[index] = restored
+		end
+		for index = #markers, 1, -1 do
+			markers[index] = nil
+		end
+		for index, marker in ipairs(snap.markers) do
+			markers[index] = {
+				id = marker.id,
+				pos = marker.pos,
+				name = marker.name,
+				color = marker.color,
+			}
+		end
+		for key in pairs(ext) do
+			ext[key] = nil
+		end
+		for key, value in pairs(snap.ext) do
+			ext[key] = value
+		end
+		state = snap.state
+		next_marker_id = snap.next_marker_id
+		next_guid = snap.next_guid
+		for index = #selected_items, 1, -1 do
+			selected_items[index] = nil
+		end
+	end
 
 	local function bump()
 		state = state + 1
@@ -153,6 +257,23 @@ local function new()
 		track.items[#track.items + 1] = item
 		bump()
 		return item
+	end
+
+	function reaper.MoveMediaItemToTrack(item, track)
+		if not item or not track or not item.track then
+			return false
+		end
+		local from = item.track
+		for index, candidate in ipairs(from.items) do
+			if candidate == item then
+				table.remove(from.items, index)
+				break
+			end
+		end
+		item.track = track
+		track.items[#track.items + 1] = item
+		bump()
+		return true
 	end
 
 	function reaper.DeleteTrackMediaItem(track, item)
@@ -313,18 +434,34 @@ local function new()
 
 	function reaper.Undo_BeginBlock()
 		undo_open = undo_open + 1
-		undo_marks[undo_open] = state
+		undo_marks[undo_open] = { state = state, snap = take_snapshot() }
 	end
 
-	function reaper.Undo_EndBlock(name, _)
+	function reaper.Undo_EndBlock(name, flags)
 		local mark = undo_open > 0 and undo_marks[undo_open] or nil
 		if undo_open > 0 then
 			undo_marks[undo_open] = nil
 			undo_open = undo_open - 1
 		end
-		if mark == nil or state ~= mark then
+		if mark == nil or state ~= mark.state then
 			reaper.undo_blocks[#reaper.undo_blocks + 1] = name or ""
+			reaper.undo_flags[#reaper.undo_flags + 1] = flags
+			if mark then
+				undo_stack[#undo_stack + 1] = mark.snap
+			end
 		end
+	end
+
+	function reaper.Undo_DoUndo()
+		local snap = undo_stack[#undo_stack]
+		if not snap then
+			return false
+		end
+		undo_stack[#undo_stack] = nil
+		reaper.undo_blocks[#reaper.undo_blocks] = nil
+		reaper.undo_flags[#reaper.undo_flags] = nil
+		restore(snap)
+		return true
 	end
 
 	function reaper.GetPlayState()

@@ -503,6 +503,23 @@ if not row_menu or row_menu:find("ColorPicker3", 1, true) or row_menu:find('ImGu
 	fail("the row menu draws a color wheel or a clear button")
 end
 calls(row_menu, 'ImGui_MenuItem(ui.ctx, "Color"', "the row menu has no color item")
+calls(row_menu, 'ImGui_MenuItem(ui.ctx, "Move exec"', "the row menu has no Move exec item")
+calls(row_menu, 'ImGui_MenuItem(ui.ctx, "Move track"', "the row menu has no Move track item")
+calls(row_menu, '(menu_row.folder or "") ~= ""', "Move track opens a list for a cue with no executor")
+if row_menu:find("move_cues", 1, true) or row_menu:find("OpenPopup", 1, true) or row_menu:find("Undo_BeginBlock", 1, true) then
+	fail("the row menu moves a cue while it is drawn")
+end
+local move_exec = slice(cues_script, "local function move_exec_column", "local function move_track_column")
+if not move_exec or move_exec:find("New track", 1, true) or move_exec:find("move_cues", 1, true) then
+	fail("Move exec offers a new executor or moves while listing")
+end
+local move_track = slice(cues_script, "local function move_track_column", "local function scroll_column")
+calls(move_track, '"New track##move-track"', "the track list has no New track entry")
+local move_modal = slice(cues_script, "local function move_modal", "local function move_frame")
+calls(move_modal, "ImGui_BeginPopupModal", "Move exec does not open a modal")
+local move_frame = slice(cues_script, "local function move_frame", "\nreturn {")
+calls(move_frame, "move.queued == move.pending", "the move popup does not wait for the following frame")
+calls(cues_script, "menus.move_frame(ui)", "the window does not draw the move popup")
 local color_modal = slice(cues_script, "local function color_modal", "\nreturn {")
 calls(color_modal, "ColorPicker3", "the color modal has no wheel")
 calls(color_modal, "Old", "the color modal has no old swatch")
@@ -519,6 +536,9 @@ end
 local executor_menu = slice(cues_script, "local function executor_cell_menu", "local function executor_cell(")
 if not executor_menu or executor_menu:find("ColorPicker3", 1, true) then
 	fail("the executor cell menu draws a color wheel")
+end
+if executor_menu:find("Move exec", 1, true) or executor_menu:find("Move track", 1, true) then
+	fail("the executor cell menu offers a move")
 end
 calls(cues_script, "ui.host.set_child_track_color", "the executor menu does not color a child track")
 calls(cues_script, "set_executor_color", "the executor menu does not color the folder")

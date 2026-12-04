@@ -14,6 +14,8 @@ Suggested shortcut: Command-Shift-C. On a machine that is not macOS the same sug
 
 Opening the list lands unlinked markers and hides the ruler marker lane. Settings contains Land markers to run that again. The toolbar icon Export markers opens REAPER's marker and region export.
 
+The row menu moves the clicked cue or the selection onto another track of an executor, or onto a new child track named and colored there. Moving to another executor rewrites the marker's executor. Move exec opens one dialog with the executors beside that executor's tracks. Move confirms the track. New track asks for the name and the color in that dialog.
+
 An idle cue list passes a main shortcut through. While the list is focused, no text cell is being edited, and no menu is open, a main shortcut runs in REAPER. C still creates a cue. Two keys stay with the list: Escape clears a cue selection when one exists, and Command-A selects the cues that window is showing.
 
 ## New cue

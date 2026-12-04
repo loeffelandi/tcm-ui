@@ -358,6 +358,7 @@ local function loop()
 			menus.end_color_undo(ui)
 		end
 		menus.color_frame(ui)
+		menus.move_frame(ui)
 		if font_pushed then
 			reaper.ImGui_PopFont(ctx)
 			font_pushed = false

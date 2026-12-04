@@ -8,6 +8,7 @@ local syntax = require("marker_syntax")
 local cue_fields = require("cue_fields")
 local project_scan = require("project_scan")
 local tracks = require("executor_tracks")
+local cue_move = require("cue_move")
 
 local function set_take_line(item, fields)
 	local take = reaper.GetActiveTake(item)
@@ -391,6 +392,189 @@ local function attach(host, box)
 		reaper.Undo_EndBlock("TCM Re-create marker", -1)
 		invalidate()
 		return id
+	end
+
+	local function project_handle()
+		return box.project and box.project() or 0
+	end
+
+	local function track_rows()
+		local rows = {}
+		local handle = project_handle()
+		local count = reaper.CountTracks(handle)
+		for index = 0, count - 1 do
+			local track = reaper.GetTrack(handle, index)
+			rows[#rows + 1] = {
+				name = project_scan.track_name(track),
+				depth = reaper.GetMediaTrackInfo_Value(track, "I_FOLDERDEPTH") or 0,
+			}
+		end
+		return rows
+	end
+
+	local function planning_cues(snap)
+		local rows = {}
+		for _, cue in ipairs(snap.cues) do
+			local copy = {}
+			for key, value in pairs(cue) do
+				copy[key] = value
+			end
+			copy.item = snap.items_by_key[cue.key]
+			rows[#rows + 1] = copy
+		end
+		return rows
+	end
+
+	function host.move_cues(request)
+		if refuse_write() then
+			return { accepted = false }
+		end
+		request = request or {}
+		local snap = capture()
+		local planned = cue_move.plan({
+			cues = planning_cues(snap),
+			tracks = track_rows(),
+			targets = request.targets or {},
+			executor = request.executor or "",
+			track = request.track or "",
+			shared = snap.shared or {},
+			create = request.create,
+			dialect = host.syntax(),
+		})
+		if not planned.accepted or planned.noop then
+			if planned.message then
+				box.note_notice = planned.message
+			end
+			return planned
+		end
+		local marker_colors = {}
+		for _, move in ipairs(planned.moves) do
+			local marker = snap.marker_by_id[move.marker_id]
+			marker_colors[move.marker_id] = marker and marker.color or 0
+		end
+		local handle = project_handle()
+		local before_state = reaper.GetProjectStateChangeCount(handle)
+		local function apply_plan()
+			for _, edit in ipairs(planned.depth_edits or {}) do
+				local track = reaper.GetTrack(handle, edit.index)
+				if not track then
+					return false, cue_move.executor_gone
+				end
+				reaper.SetMediaTrackInfo_Value(track, "I_FOLDERDEPTH", edit.depth)
+			end
+			local destination = nil
+			if planned.create then
+				reaper.InsertTrackAtIndex(planned.create.insert_at, true)
+				destination = reaper.GetTrack(handle, planned.create.insert_at)
+				if not destination then
+					return false, cue_move.track_gone
+				end
+				reaper.GetSetMediaTrackInfo_String(destination, "P_NAME", planned.create.name, true)
+				reaper.SetMediaTrackInfo_Value(destination, "I_FOLDERDEPTH", planned.create.depth)
+				tracks.paint(reaper, destination, colors.store_color(planned.create.color or 0))
+			else
+				local index = cue_move.track_index(track_rows(), planned.executor, planned.track)
+				destination = index and reaper.GetTrack(handle, index) or nil
+				if not destination then
+					return false, cue_move.track_gone
+				end
+			end
+			for _, move in ipairs(planned.moves) do
+				if not move.item or not reaper.MoveMediaItemToTrack then
+					return false, cue_move.cue_gone
+				end
+				local source = reaper.GetMediaItem_Track and reaper.GetMediaItem_Track(move.item) or nil
+				if not reaper.MoveMediaItemToTrack(move.item, destination) then
+					return false, cue_move.cue_gone
+				end
+				if reaper.MarkTrackItemsDirty then
+					reaper.MarkTrackItemsDirty(destination, move.item)
+					if source then
+						reaper.MarkTrackItemsDirty(source, move.item)
+					end
+				end
+				if move.name ~= nil then
+					local position = reaper.GetMediaItemInfo_Value(move.item, "D_POSITION") or move.time or 0
+					local wrote = reaper.SetProjectMarker3(handle, move.marker_id, false, position, 0, move.name, marker_colors[move.marker_id] or 0)
+					if not wrote then
+						return false, cue_move.marker_failed
+					end
+				end
+			end
+			return true
+		end
+		local use_project = reaper.Undo_BeginBlock2 ~= nil
+		if reaper.PreventUIRefresh then
+			reaper.PreventUIRefresh(1)
+		end
+		if use_project then
+			reaper.Undo_BeginBlock2(handle)
+		else
+			reaper.Undo_BeginBlock()
+		end
+		local ok, applied, message = pcall(apply_plan)
+		if ok and applied == true then
+			box.hold_notes = true
+			local synced, err = pcall(function()
+				host.sync_display_lengths()
+				host.apply_executor_icons()
+			end)
+			box.hold_notes = false
+			if not synced then
+				ok = false
+				applied = false
+				message = err
+			end
+		end
+		-- Track configuration, items, and markers. -1 also serializes ARA and still drops marker edits out of this step.
+		local undo_flags = 1 | 4 | 8
+		if use_project then
+			reaper.Undo_EndBlock2(handle, "TCM Move", undo_flags)
+		else
+			reaper.Undo_EndBlock("TCM Move", undo_flags)
+		end
+		if reaper.PreventUIRefresh then
+			reaper.PreventUIRefresh(-1)
+		end
+		if reaper.TrackList_AdjustWindows then
+			reaper.TrackList_AdjustWindows(false)
+		end
+		if reaper.UpdateArrange then
+			reaper.UpdateArrange()
+		end
+		local changed = reaper.GetProjectStateChangeCount(handle) ~= before_state
+		if not ok or applied ~= true then
+			if changed and use_project and reaper.Undo_DoUndo2 then
+				reaper.Undo_DoUndo2(handle)
+			elseif changed and reaper.Undo_DoUndo then
+				reaper.Undo_DoUndo()
+			end
+			invalidate()
+			local notice = cue_move.marker_failed
+			if ok and type(message) == "string" then
+				notice = message
+			end
+			box.note_notice = notice
+			return { accepted = false, message = notice }
+		end
+		invalidate()
+		return planned
+	end
+
+	function host.move_tracks(executor)
+		if executor == nil or executor == "" then
+			return nil
+		end
+		for _, folder in ipairs(capture().folders) do
+			if folder.name == executor then
+				local choices = { { label = executor, track = "" } }
+				for _, child in ipairs(folder.children or {}) do
+					choices[#choices + 1] = { label = child.name, track = child.name }
+				end
+				return choices
+			end
+		end
+		return nil
 	end
 
 end

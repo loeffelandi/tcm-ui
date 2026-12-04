@@ -176,7 +176,7 @@ local function new()
 		end
 		box.structure_dirty = false
 		local cues, items_by_key, folders, modes, program_item, duplicates, shared, moves = scan_project(project())
-		if box.batch == 0 and host.allows_write() then
+		if box.batch == 0 and not box.hold_notes and host.allows_write() then
 			apply_note_moves(cues, items_by_key, moves)
 		end
 		local markers = read_markers(project())

@@ -144,6 +144,26 @@ local function row_menu_body(ui, all_rows)
 	if ui.reaper.ImGui_Separator then
 		ui.reaper.ImGui_Separator(ui.ctx)
 	end
+	if ui.reaper.ImGui_MenuItem(ui.ctx, "Move exec", "", false) then
+		local copy = {}
+		for index, id in ipairs(ids or {}) do
+			copy[index] = id
+		end
+		ui.state.move = { ids = copy, pending = "Move##tcm", locked = false }
+	end
+	if ui.reaper.ImGui_MenuItem(ui.ctx, "Move track", "", false) and menu_row and (menu_row.folder or "") ~= "" then
+		local copy = {}
+		for index, id in ipairs(ids or {}) do
+			copy[index] = id
+		end
+		ui.state.move = {
+			ids = copy,
+			pending = "Move##tcm",
+			locked = true,
+			executor = menu_row.folder,
+			track = "",
+		}
+	end
 	if ui.reaper.ImGui_MenuItem(ui.ctx, "Color", "", false) then
 		local old = 0
 		for _, row in ipairs(all_rows or {}) do
@@ -239,6 +259,279 @@ local function color_frame(ui)
 	end
 end
 
+local function close_popup(ui)
+	if ui.reaper.ImGui_CloseCurrentPopup then
+		ui.reaper.ImGui_CloseCurrentPopup(ui.ctx)
+	end
+end
+
+local function finish_move(ui, request)
+	local result = ui.host.move_cues(request)
+	if result and result.accepted == false then
+		if result.message then
+			ui.state.notice = result.message
+		end
+		return
+	end
+	ui.state.notice = nil
+	ui.state.move = nil
+	close_popup(ui)
+end
+
+local function move_exec_column(ui, move, names)
+	for _, name in ipairs(names) do
+		local chosen = move.executor == name
+		if ui.reaper.ImGui_RadioButton(ui.ctx, name .. "##move-exec", chosen) and not chosen then
+			move.executor = name
+			move.track = ""
+			move.creating = false
+			move.name_text = ""
+			move.color = nil
+		end
+	end
+end
+
+local function move_track_column(ui, move, choices)
+	for index, choice in ipairs(choices) do
+		local chosen = not move.creating and move.track == choice.track
+		local label = choice.label .. "##move-track" .. index
+		if ui.reaper.ImGui_RadioButton(ui.ctx, label, chosen) and not chosen then
+			move.creating = false
+			move.track = choice.track
+		end
+	end
+	if ui.reaper.ImGui_RadioButton(ui.ctx, "New track##move-track", move.creating == true) and not move.creating then
+		move.creating = true
+	end
+end
+
+local function scroll_column(ui, id, body)
+	if not ui.reaper.ImGui_BeginChild then
+		body()
+		return
+	end
+	if ui.reaper.ImGui_BeginChild(ui.ctx, id, 0, 180) then
+		body()
+		ui.reaper.ImGui_EndChild(ui.ctx)
+	end
+end
+
+local function keep_executor(move, names)
+	for _, name in ipairs(names) do
+		if name == move.executor then
+			return name
+		end
+	end
+	move.executor = names[1]
+	move.track = ""
+	move.creating = false
+	return names[1]
+end
+
+local function move_fields(ui, move)
+	if ui.reaper.ImGui_AlignTextToFramePadding then
+		ui.reaper.ImGui_AlignTextToFramePadding(ui.ctx)
+	end
+	ui.reaper.ImGui_Text(ui.ctx, "Name")
+	ui.reaper.ImGui_SameLine(ui.ctx)
+	if ui.reaper.ImGui_SetNextItemWidth then
+		ui.reaper.ImGui_SetNextItemWidth(ui.ctx, 240)
+	end
+	local _, text = ui.reaper.ImGui_InputText(ui.ctx, "##move-name", move.name_text or "")
+	move.name_text = text
+	if ui.reaper.ImGui_AlignTextToFramePadding then
+		ui.reaper.ImGui_AlignTextToFramePadding(ui.ctx)
+	end
+	ui.reaper.ImGui_Text(ui.ctx, "Color")
+	ui.reaper.ImGui_SameLine(ui.ctx)
+	local flags = ui.reaper.ImGui_ColorEditFlags_NoInputs and ui.reaper.ImGui_ColorEditFlags_NoInputs() or 0
+	local shown = move.color or 0
+	local changed, picked = ui.reaper.ImGui_ColorEdit3(ui.ctx, "##move-color", ui.edit_color(shown ~= 0 and shown or 0), flags)
+	if changed then
+		move.color = ui.native_from_imgui(picked)
+	end
+end
+
+local function action_buttons(ui, confirm_label)
+	local gap = 8
+	local cancel_w, confirm_w = 72, 72
+	if ui.reaper.ImGui_CalcTextSize then
+		local cancel_text = ui.reaper.ImGui_CalcTextSize(ui.ctx, "Cancel")
+		local confirm_text = ui.reaper.ImGui_CalcTextSize(ui.ctx, confirm_label)
+		if type(cancel_text) == "number" then
+			cancel_w = cancel_text + 16
+		end
+		if type(confirm_text) == "number" then
+			confirm_w = confirm_text + 16
+		end
+	end
+	if ui.reaper.ImGui_GetContentRegionAvail and ui.reaper.ImGui_GetCursorPosX and ui.reaper.ImGui_SetCursorPosX then
+		local avail = ui.reaper.ImGui_GetContentRegionAvail(ui.ctx)
+		local x = ui.reaper.ImGui_GetCursorPosX(ui.ctx)
+		if type(avail) == "number" and type(x) == "number" then
+			local spare = avail - cancel_w - gap - confirm_w
+			if spare > 0 then
+				ui.reaper.ImGui_SetCursorPosX(ui.ctx, x + spare)
+			end
+		end
+	end
+	local cancel = ui.reaper.ImGui_Button(ui.ctx, "Cancel")
+	ui.reaper.ImGui_SameLine(ui.ctx, 0, gap)
+	local confirm = ui.reaper.ImGui_Button(ui.ctx, confirm_label)
+	return cancel, confirm
+end
+
+local function confirm_move(ui, move)
+	if move.creating then
+		finish_move(ui, {
+			targets = move.ids,
+			executor = move.executor,
+			create = { name = move.name_text or "", color = move.color or 0 },
+		})
+		return
+	end
+	finish_move(ui, {
+		targets = move.ids,
+		executor = move.executor,
+		track = move.track or "",
+	})
+end
+
+local function move_modal(ui, move)
+	if not ui.reaper.ImGui_BeginPopupModal then
+		ui.state.move = nil
+		return
+	end
+	local flags = 0
+	if ui.reaper.ImGui_WindowFlags_AlwaysAutoResize then
+		flags = ui.reaper.ImGui_WindowFlags_AlwaysAutoResize()
+	end
+	if ui.reaper.ImGui_SetNextWindowSize and ui.reaper.ImGui_Cond_Always then
+		ui.reaper.ImGui_SetNextWindowSize(ui.ctx, 480, 0, ui.reaper.ImGui_Cond_Always())
+	end
+	local visible, still_open = ui.reaper.ImGui_BeginPopupModal(ui.ctx, "Move##tcm", true, flags)
+	if not ui.mark_popup(visible) then
+		if move.opened then
+			ui.state.move = nil
+		end
+		return
+	end
+	move.opened = true
+	if still_open == false then
+		ui.state.move = nil
+		ui.state.notice = nil
+		close_popup(ui)
+		ui.reaper.ImGui_EndPopup(ui.ctx)
+		return
+	end
+	local count = #(move.ids or {})
+	local caption = count == 1 and "1 cue" or (tostring(count) .. " cues")
+	ui.reaper.ImGui_Text(ui.ctx, caption)
+	local names = {}
+	if not move.locked and ui.host.executor_names then
+		names = ui.host.executor_names() or {}
+	end
+	if not move.locked and #names == 0 then
+		ui.reaper.ImGui_Text(ui.ctx, "No executor in this project")
+	else
+		if not move.locked then
+			keep_executor(move, names)
+		end
+		local choices = nil
+		if move.locked then
+			choices = ui.host.move_tracks(move.executor)
+		end
+		local columns = move.locked and 1 or 2
+		local sizing = 0
+		for _, name in ipairs({ "ImGui_TableFlags_SizingStretchSame", "ImGui_TableFlags_BordersInnerV" }) do
+			if ui.reaper[name] then
+				sizing = sizing | ui.reaper[name]()
+			end
+		end
+		if choices ~= nil or not move.locked then
+			if ui.reaper.ImGui_BeginTable and ui.reaper.ImGui_BeginTable(ui.ctx, "move-columns", columns, sizing) then
+				if not move.locked then
+					ui.reaper.ImGui_TableSetupColumn(ui.ctx, "Executor", 0)
+				end
+				ui.reaper.ImGui_TableSetupColumn(ui.ctx, "Track", 0)
+				ui.reaper.ImGui_TableHeadersRow(ui.ctx)
+				ui.reaper.ImGui_TableNextRow(ui.ctx)
+				if not move.locked then
+					ui.reaper.ImGui_TableNextColumn(ui.ctx)
+					scroll_column(ui, "move-execs", function()
+						move_exec_column(ui, move, names)
+					end)
+					choices = ui.host.move_tracks(move.executor)
+				end
+				ui.reaper.ImGui_TableNextColumn(ui.ctx)
+				if choices then
+					scroll_column(ui, "move-tracks", function()
+						move_track_column(ui, move, choices)
+					end)
+				end
+				ui.reaper.ImGui_EndTable(ui.ctx)
+			elseif not move.locked then
+				choices = ui.host.move_tracks(move.executor)
+			end
+		end
+		if not choices then
+			ui.state.notice = "The executor is gone."
+			ui.state.move = nil
+			close_popup(ui)
+			ui.reaper.ImGui_EndPopup(ui.ctx)
+			return
+		end
+		if move.creating then
+			if ui.reaper.ImGui_Separator then
+				ui.reaper.ImGui_Separator(ui.ctx)
+			end
+			move_fields(ui, move)
+		end
+	end
+	if ui.state.notice and ui.state.notice ~= "" then
+		ui.reaper.ImGui_Text(ui.ctx, ui.state.notice)
+	end
+	if ui.reaper.ImGui_Separator then
+		ui.reaper.ImGui_Separator(ui.ctx)
+	end
+	local confirm_label = move.creating and "Create" or "Move"
+	local cancel, confirm = false, false
+	if move.locked or #names > 0 then
+		cancel, confirm = action_buttons(ui, confirm_label)
+	elseif ui.reaper.ImGui_Button(ui.ctx, "Cancel") then
+		cancel = true
+	end
+	if cancel then
+		ui.state.move = nil
+		ui.state.notice = nil
+		close_popup(ui)
+	elseif confirm and ui.state.move then
+		confirm_move(ui, move)
+	end
+	ui.reaper.ImGui_EndPopup(ui.ctx)
+end
+
+local function move_frame(ui)
+	local move = ui.state.move
+	if not move or not ui.state.edits_allowed then
+		ui.state.move = nil
+		return
+	end
+	if move.queued and move.queued == move.pending then
+		ui.reaper.ImGui_OpenPopup(ui.ctx, move.pending)
+		move.open = move.pending
+		move.pending = nil
+		move.queued = nil
+	end
+	if ui.state.move and ui.state.move.open == "Move##tcm" then
+		move_modal(ui, ui.state.move)
+	end
+	local queued = ui.state.move
+	if queued and queued.pending then
+		queued.queued = queued.pending
+	end
+end
+
 
 return {
 	row_menu_body = row_menu_body,
@@ -251,6 +544,7 @@ return {
 	begin_color_undo = begin_color_undo,
 	row = row_menu_body,
 	color_frame = color_frame,
+	move_frame = move_frame,
 	end_color = end_color_undo,
 	begin_color = begin_color_undo,
 }

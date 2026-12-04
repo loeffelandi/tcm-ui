@@ -146,6 +146,12 @@ local function attach(host, box)
 		return lengths_for(snap.cues, snap.modes, program_end_from(snap.program_item))
 	end
 
+	function host.sync_display_lengths()
+		invalidate()
+		local snap = capture()
+		apply_planned_lengths(snap, plan_lengths(snap))
+	end
+
 	function host.add_cue_item(track_index, position, fields)
 		if refuse_write() then
 			return
