@@ -500,17 +500,6 @@ While the user is editing a Delta cell, the countdown MUST NOT replace the text 
 - **WHEN** live mode is on, a Delta cell shows a countdown, and the user types into that cell
 - **THEN** the cell shows the typed text
 
-### Requirement: A settings gear opens Framerate and Syntax
-The toolbar MUST show a settings gear and MUST NOT show Framerate or Syntax. The gear MUST show no label. Hovering it MUST show Settings. Opening it MUST show a menu that contains Framerate and Syntax. Choosing either value MUST keep the behavior those controls have today. Closing the menu without a choice MUST NOT change the frame rate or the syntax.
-
-#### Scenario: Settings opens on the gear
-- **WHEN** the user opens the settings gear
-- **THEN** the menu shows Framerate and Syntax, and the toolbar shows neither
-
-#### Scenario: Syntax stays put until chosen
-- **WHEN** the user opens the settings menu and closes it without a choice
-- **THEN** the project syntax is unchanged
-
 ### Requirement: The delta heading states the direction
 The delta heading MUST show `Δ prev` or `Δ next`. Hovering it in prev mode MUST show `Time after the previous cue`. Hovering it in next mode MUST show `Time before the next cue`. Activating the heading MUST switch the mode.
 
@@ -2284,11 +2273,15 @@ The cue window owns one tab-chase switch, shown in the tab layout and labeled Ch
 - **THEN** Chase stays off and no marker in either project changes
 
 ### Requirement: Settings offers Land markers
-The settings menu MUST contain a Land markers control. Framerate and Syntax MUST stay in that menu.
+The settings menu MUST contain a Land markers control below a separator, with Framerate above that separator. The menu MUST NOT show Syntax. Activating Land markers MUST close the menu. The window's project owns the markers that control acts on, from none to many.
 
 #### Scenario: The gear shows Land markers
 - **WHEN** the user opens the settings gear
-- **THEN** the menu shows Land markers, Framerate, and Syntax
+- **THEN** Framerate is above a separator, Land markers is below it, and the menu does not show Syntax
+
+#### Scenario: Land markers closes the menu
+- **WHEN** the user activates Land markers
+- **THEN** the settings menu closes
 
 ### Requirement: Land markers runs the landing again
 Activating Land markers while the window's project is the active project MUST land that project's unlinked markers and MUST hide the ruler marker lane. The marker id is the key, and that project owns the marker. A pass that creates items MUST be one undo step named TCM Show markers. A pass that creates nothing MUST add no undo step and MUST show no error.
@@ -2311,3 +2304,14 @@ While a project tab other than the one the window shows is active, activating La
 #### Scenario: The button is used on another tab
 - **WHEN** another project tab is active and the user activates Land markers
 - **THEN** neither project changes, the ruler marker lane stays as it was, and the user sees no error
+
+### Requirement: A settings gear opens Framerate
+The toolbar MUST show a settings gear and MUST NOT show Framerate or Syntax. The gear MUST show no label. Hovering it MUST show Settings. Opening it MUST show Framerate and MUST NOT show Syntax. The project owns the frame rate and the syntax choice. Opening or closing the menu MUST NOT write either and MUST add no undo step.
+
+#### Scenario: Settings opens on the gear
+- **WHEN** the user opens the settings gear
+- **THEN** the menu shows Framerate, does not show Syntax, and the toolbar shows neither
+
+#### Scenario: Closing the menu writes nothing
+- **WHEN** the user opens the settings menu and closes it without a choice
+- **THEN** the frame rate and the syntax choice are unchanged and no undo step is added

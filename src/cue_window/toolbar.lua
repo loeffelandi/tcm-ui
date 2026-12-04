@@ -45,29 +45,6 @@ local function frame_control(ui)
 	end
 end
 
-local function syntax_control(ui)
-	local choice = ui.host.syntax()
-	local label = "grandMA2"
-	if choice == "ma3" then
-		label = "grandMA3"
-	end
-	ui.reaper.ImGui_SetNextItemWidth(ui.ctx, 120)
-	if ui.reaper.ImGui_BeginCombo(ui.ctx, "Syntax", label) then
-		local choices = {
-			{ id = "ma2", label = "grandMA2" },
-			{ id = "ma3", label = "grandMA3" },
-		}
-		for _, row in ipairs(choices) do
-			if ui.reaper.ImGui_Selectable(ui.ctx, row.label .. "##syntax" .. row.id, choice == row.id) and choice ~= row.id then
-				ui.reaper.Undo_BeginBlock()
-				ui.host.set_syntax(row.id)
-				ui.reaper.Undo_EndBlock("TCM Syntax", -1)
-			end
-		end
-		ui.reaper.ImGui_EndCombo(ui.ctx)
-	end
-end
-
 local function filter_choice(ui, label, on)
 	return ui.reaper.ImGui_Selectable(ui.ctx, label, on, 0, 0, 20)
 end
@@ -298,9 +275,14 @@ local function settings_menu(ui)
 	end
 	if ui.mark_popup(ui.reaper.ImGui_BeginPopup(ui.ctx, "settings")) then
 		frame_control(ui)
-		syntax_control(ui)
-		if ui.reaper.ImGui_Button(ui.ctx, "Land markers") then
+		if ui.reaper.ImGui_Separator then
+			ui.reaper.ImGui_Separator(ui.ctx)
+		end
+		if ui.reaper.ImGui_MenuItem(ui.ctx, "Land markers", "", false) then
 			ui.host.place_unlinked_markers()
+			if ui.reaper.ImGui_CloseCurrentPopup then
+				ui.reaper.ImGui_CloseCurrentPopup(ui.ctx)
+			end
 		end
 		ui.reaper.ImGui_EndPopup(ui.ctx)
 	end

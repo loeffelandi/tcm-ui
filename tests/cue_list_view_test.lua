@@ -326,14 +326,23 @@ for _, path in ipairs({
 	cues_script = cues_script .. script:read("*a")
 	script:close()
 end
-for _, needle in ipairs({ "Search", "Filter", "Live", "Settings", "Syntax", "Help", "Jump" }) do
+for _, needle in ipairs({ "Search", "Filter", "Live", "Settings", "Help", "Jump" }) do
 	calls(cues_script, needle, "cue list is missing " .. needle)
 end
 local settings_menu = slice(cues_script, "local function settings_menu", "local function right_tools")
 calls(settings_menu, "Land markers", "settings is missing Land markers")
 calls(settings_menu, "place_unlinked_markers", "Land markers does not place markers")
 calls(settings_menu, "frame_control(ui)", "settings dropped Framerate")
-calls(settings_menu, "syntax_control(ui)", "settings dropped Syntax")
+local frame_at = settings_menu:find("frame_control(ui)", 1, true)
+local separator_at = settings_menu:find("ImGui_Separator", 1, true)
+local land_at = settings_menu:find("Land markers", 1, true)
+local place_at = settings_menu:find("place_unlinked_markers", 1, true)
+if not (frame_at and separator_at and land_at and place_at and frame_at < separator_at and separator_at < land_at and land_at < place_at) then
+	fail("settings does not separate Framerate from Land markers")
+end
+if settings_menu:find("syntax_control", 1, true) or settings_menu:find("set_syntax", 1, true) then
+	fail("settings still switches syntax")
+end
 local right_tools = slice(cues_script, "local function right_tools", "local function draw")
 calls(right_tools, "export_button(ui)\n\tsettings_menu(ui)", "Export markers is not immediately before the settings gear")
 calls(right_tools, "local width = 22 + spacing + 12 + spacing + 22 + spacing + 22", "the export icon is missing from the right cluster width")

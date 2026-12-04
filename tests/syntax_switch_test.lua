@@ -99,15 +99,6 @@ eq(syntax.choice(nil), "ma2", "missing choice")
 eq(syntax.choice(""), "ma2", "empty choice")
 eq(syntax.choice("ma3"), "ma3", "grandMA3 choice")
 
-local script = assert(io.open("src/cue_window/toolbar.lua", "r"))
-local cues = script:read("*a")
-script:close()
-for _, needle in ipairs({ "Syntax", "grandMA2", "grandMA3", "TCM Syntax" }) do
-	if not cues:find(needle, 1, true) then
-		fail("cue list is missing " .. needle)
-	end
-end
-
 local fake = require("fake_reaper")
 local hostmod = require("reaper_host")
 _G.reaper = fake.new()
