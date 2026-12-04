@@ -137,6 +137,31 @@ local function different(left, right)
 	return math.abs((tonumber(left) or 0) - (tonumber(right) or 0)) > EPS
 end
 
+local function round_hundredth(value)
+	local number = tonumber(value)
+	if not number or number ~= number or number < 0 then
+		return 0
+	end
+	return math.floor(number * 100 + 0.5 + 1e-9) / 100
+end
+
+local function duration_text(value)
+	local text = tostring(value or "")
+	if text:match("^%s*$") then
+		return ""
+	end
+	local number = tonumber(text)
+	if not number or number ~= number or number < 0 then
+		return text
+	end
+	local formatted = string.format("%.2f", round_hundredth(number))
+	formatted = formatted:gsub("0+$", ""):gsub("%.$", "")
+	if formatted == "" then
+		return "0"
+	end
+	return formatted
+end
+
 local function fade_in_for(length, fade)
 	if fade <= 0 then
 		return 0
@@ -178,6 +203,7 @@ local function display_step(state)
 		if dragged < 0 then
 			dragged = 0
 		end
+		dragged = round_hundredth(dragged)
 		local length = tonumber(state.length) or planned
 		local next_planned = tonumber(state.planned_after) or planned
 		if next_planned < length then
@@ -278,6 +304,8 @@ return {
 	timecode_track = timecode_track,
 	program_end = program_end,
 	display_step = display_step,
+	duration_text = duration_text,
+	round_hundredth = round_hundredth,
 	mode_name = mode_name,
 	toggled_mode = toggled_mode,
 	mode_icon = mode_icon,

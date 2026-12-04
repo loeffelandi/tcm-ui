@@ -13,9 +13,8 @@ local function fade_number(value)
 end
 
 local function fade_text(seconds)
-	local text = string.format("%.3f", tonumber(seconds) or 0)
-	text = text:gsub("0+$", ""):gsub("%.$", "")
-	if text == "" or text == "-" then
+	local text = timeline.duration_text(seconds)
+	if text == "" then
 		return "0"
 	end
 	return text

@@ -393,6 +393,25 @@ local own = timeline.display_step({
 	stored_fade = "2",
 })
 eq(own.kind, "apply", "the loop's own write is not an edit")
+local rounded = timeline.display_step({
+	length = 20,
+	fadein = 1.239,
+	planned = 20,
+	planned_after = 20,
+	fade = 1.2,
+	last_length = 20,
+	last_fadein = 1.2,
+	marker_id = 19,
+	stored_fade = "1.2",
+})
+eq(rounded.kind, "fade", "a rounded drag is still a fade step")
+eq(rounded.fade, 1.24, "a dragged handle rounds to hundredths")
+eq(rounded.fadein, 1.24, "the rounded handle is the cue fade")
+eq(timeline.duration_text("2.399"), "2.4", "a stored fade rounds to hundredths")
+eq(timeline.duration_text("2.3994878079774"), "2.4", "a dragged fade rounds to hundredths")
+eq(timeline.duration_text("1.005"), "1.01", "a half hundredth rounds up")
+eq(timeline.duration_text(""), "", "an empty fade stays empty")
+eq(timeline.duration_text("abc"), "abc", "a non-number stays")
 
 local follow_body = slice(items_body, "function host.follow_cue_items", "\n\tfunction host.")
 if not follow_body or not follow_body:find("arrange.item_steps", 1, true) then

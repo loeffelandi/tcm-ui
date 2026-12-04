@@ -91,4 +91,22 @@ eq(cues[1].folder, "Loose", "a plain cue track becomes its own executor")
 eq(cues[1].cue_name, "plain", "the plain cue keeps its name")
 eq(#folders, 1, "the plain cue track is one folder")
 
+reaper = fresh()
+local rounded_track = name_track(reaper, 0, "Main", 0)
+local rounded_id = reaper.AddProjectMarker2(0, false, 5, 0, "{Main} 1 rounded", -1, 0)
+local rounded_item = reaper.AddMediaItemToTrack(rounded_track)
+reaper.SetMediaItemInfo_Value(rounded_item, "D_POSITION", 5)
+local rounded_fields = fields.encode({
+	command = "",
+	cue_number = "1",
+	cue_name = "rounded",
+	cue_command = "",
+	fade = "2.399",
+	delay = "1.236",
+}, rounded_id)
+reaper.GetSetMediaItemInfo_String(rounded_item, fields.state_key, rounded_fields, true)
+cues = scan.scan()
+eq(cues[1].fade, "2.4", "a stored fade is read rounded to hundredths")
+eq(cues[1].delay, "1.24", "a stored delay is read rounded to hundredths")
+
 harness.ok()

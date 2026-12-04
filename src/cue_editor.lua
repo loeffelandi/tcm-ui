@@ -2,6 +2,7 @@
 -- The folder name is the executor. The item length is not a field.
 
 local syntax = require("marker_syntax")
+local timeline = require("executor_timeline")
 
 local function empty_fields(executor)
 	return {
@@ -171,6 +172,8 @@ local function edit_fields(cue, patch, marker_id, stored_name, dialect)
 	for key, value in pairs(patch or {}) do
 		fields[key] = value
 	end
+	fields.fade = timeline.duration_text(fields.fade)
+	fields.delay = timeline.duration_text(fields.delay)
 	local ok, name = syntax.write_for(fields, dialect)
 	if not ok then
 		return {

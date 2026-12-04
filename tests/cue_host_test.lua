@@ -245,6 +245,10 @@ eq(reaper.GetMediaItemInfo_Value(fade_item, "D_FADEINLEN"), 3, "a second fade ed
 reaper.SetMediaItemInfo_Value(fade_item, "D_FADEINLEN", 5)
 host.follow_cue_items()
 eq(host.list_cue_rows()[1].fade, "5", "a dragged handle stores the fade")
+reaper.SetMediaItemInfo_Value(fade_item, "D_FADEINLEN", 2.399)
+host.follow_cue_items()
+eq(host.list_cue_rows()[1].fade, "2.4", "a dragged handle rounds the fade to hundredths")
+eq(reaper.GetMediaItemInfo_Value(fade_item, "D_FADEINLEN"), 2.4, "the item handle uses the rounded fade")
 
 host, reaper = fresh()
 local one_marker = host.add_marker(1, "{Main} 1 one", 0)

@@ -34,6 +34,16 @@ eq(fade.accepted, true, "fade accepted")
 eq(fade.marker_id, 14, "fade keeps the marker id")
 eq(fade.name, "{Main} [fade=2]", "fade name")
 
+local rounded = editor.edit_fields({
+	folder = "Main",
+	fade = "2.399",
+	delay = "1.236",
+}, { cue_name = "rounded" }, 14, "{Main} rounded [fade=2.399] [delay=1.236]")
+eq(rounded.accepted, true, "a rounded edit is accepted")
+eq(rounded.fields.fade, "2.4", "an edit rounds the stored fade to hundredths")
+eq(rounded.fields.delay, "1.24", "an edit rounds the stored delay to hundredths")
+eq(rounded.name, "{Main} rounded [fade=2.4] [delay=1.24]", "the marker carries the rounded times")
+
 local go = editor.edit_fields({
 	folder = "Main",
 }, { command = "Go", cue_number = "4", cue_name = "hit" }, 14, "{Main}")
