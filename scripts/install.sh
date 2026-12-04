@@ -237,7 +237,16 @@ if [ "${TCM_SKIP_STARTUP:-}" = "1" ]; then
 	skip_startup=true
 fi
 
-cat > "$scripts/tcm-finish-install.lua" <<EOF
+ask_keys=false
+cue_suggestion="Ctrl-Shift-C"
+case "$(uname -s)" in
+Darwin)
+	cue_suggestion="Command-Shift-C"
+	;;
+esac
+
+write_finish() {
+	cat > "$scripts/tcm-finish-install.lua" <<EOF
 -- One shot from scripts/install.sh. Registers the scripts and opens the cue list.
 local cues = [[$lua_scripts/tcm-cues.lua]]
 local new_cue = [[$lua_scripts/tcm-new-cue.lua]]
@@ -258,6 +267,8 @@ local function named_id(command)
 end
 
 local skip_startup = $skip_startup
+local ask_keys = $ask_keys
+local cue_suggestion = [[$cue_suggestion]]
 
 local function previous_startup()
 	if not reaper.NF_GetGlobalStartupAction then
@@ -273,13 +284,60 @@ local function previous_startup()
 	return desc, cmd
 end
 
-reaper.AddRemoveReaScript(true, 0, new_cue, true)
+local new_cue_command = reaper.AddRemoveReaScript(true, 0, new_cue, true)
 reaper.AddRemoveReaScript(true, 0, track_color, true)
 reaper.AddRemoveReaScript(true, 0, executor_mode, true)
 reaper.AddRemoveReaScript(true, 0, arrange, true)
 local cues_command = reaper.AddRemoveReaScript(true, 0, cues, true)
 local startup_id = named_id(cues_command)
 local previous_desc, previous_cmd = previous_startup()
+
+local function shortcut_line(label, title, suggestion, command)
+	if type(command) ~= "number" or command <= 0 then
+		return "shortcut " .. label .. " unavailable"
+	end
+	if not reaper.CountActionShortcuts or not reaper.GetActionShortcutDesc or not reaper.DoActionShortcutDialog or not reaper.SectionFromUniqueID or not reaper.GetMainHwnd then
+		return "shortcut " .. label .. " unavailable"
+	end
+	local section = reaper.SectionFromUniqueID(0)
+	if not section then
+		return "shortcut " .. label .. " unavailable"
+	end
+	local count = reaper.CountActionShortcuts(section, command)
+	if type(count) ~= "number" then
+		return "shortcut " .. label .. " unavailable"
+	end
+	if count > 0 then
+		local ok, desc = reaper.GetActionShortcutDesc(section, command, 0)
+		if not ok or type(desc) ~= "string" then
+			desc = ""
+		end
+		return "shortcut " .. label .. " already " .. desc
+	end
+	local hwnd = reaper.GetMainHwnd()
+	if not hwnd then
+		return "shortcut " .. label .. " unavailable"
+	end
+	if reaper.MB then
+		reaper.MB("Press " .. suggestion .. " for " .. title .. ", or another key.", "TCM-UI", 0)
+	end
+	if not reaper.DoActionShortcutDialog(hwnd, section, command, -1) then
+		return "shortcut " .. label .. " cancelled"
+	end
+	local ok, desc = reaper.GetActionShortcutDesc(section, command, 0)
+	if not ok or type(desc) ~= "string" or desc == "" then
+		desc = suggestion
+	end
+	return "shortcut " .. label .. " bound " .. desc
+end
+
+local new_cue_shortcut = "shortcut new-cue skipped"
+local cue_list_shortcut = "shortcut cue-list skipped"
+if ask_keys then
+	new_cue_shortcut = shortcut_line("new-cue", "New cue", "C", new_cue_command)
+	cue_list_shortcut = shortcut_line("cue-list", "the cue list", cue_suggestion, cues_command)
+end
+
 local file = io.open(report_path, "w")
 if file then
 	if previous_cmd ~= "" then
@@ -296,10 +354,13 @@ if file then
 		end
 		file:write("startup set " .. tostring(startup_ok) .. " " .. startup_id .. "\n")
 	end
+	file:write(new_cue_shortcut .. "\n")
+	file:write(cue_list_shortcut .. "\n")
 	file:close()
 end
 dofile([[$lua_root/scripts/tcm-cues.lua]])
 EOF
+}
 
 running=0
 if pgrep -x REAPER >/dev/null 2>&1 || pgrep -x reaper >/dev/null 2>&1; then
@@ -307,14 +368,27 @@ if pgrep -x REAPER >/dev/null 2>&1 || pgrep -x reaper >/dev/null 2>&1; then
 fi
 
 if [ "$fetched" -eq 1 ] && [ "$running" -eq 1 ]; then
+	write_finish
 	printf '%s\n' "SWS and ReaImGui are installed. Quit REAPER and run this script again so they load. macOS may ask once, in Privacy & Security, to allow them."
 	exit 0
 fi
 
 if [ ! -x "$reaper" ] && [ ! -f "$reaper" ]; then
+	write_finish
 	printf '%s\n' "REAPER was not found. Scripts are installed. Start REAPER and run Scripts/TCM-UI/tcm-finish-install.lua once."
 	exit 0
 fi
+
+if [ "${TCM_SKIP_KEYS:-}" != "1" ] && [ -t 0 ]; then
+	printf '%s' "Assign shortcuts now? Suggested: C for New cue, ${cue_suggestion} for the cue list. Press Enter to choose them in REAPER, or n to skip: "
+	reply=""
+	read -r reply || reply=n
+	case "$reply" in
+	n|N) ask_keys=false ;;
+	*) ask_keys=true ;;
+	esac
+fi
+write_finish
 
 rm -f "$report"
 launch_log=$(mktemp)
@@ -328,8 +402,12 @@ else
 	"$reaper" "$scripts/tcm-finish-install.lua" >"$launch_log" 2>&1 &
 fi
 
+wait_ticks=20
+if [ "$ask_keys" = true ]; then
+	wait_ticks=600
+fi
 i=0
-while [ "$i" -lt 20 ]; do
+while [ "$i" -lt "$wait_ticks" ]; do
 	if [ -f "$report" ]; then
 		break
 	fi
@@ -344,6 +422,9 @@ if [ -f "$report" ]; then
 		printf '%s\n' "The startup action was left alone."
 	else
 		printf '%s\n' "Restore the previous startup action from the Actions window with SWS/S&M: Set global startup action and the previous command id. Clear it with SWS/S&M: Clear global startup action."
+	fi
+	if grep -E -q '^shortcut (new-cue|cue-list) (skipped|cancelled|unavailable)$' "$report"; then
+		printf '%s\n' "Bind a missing shortcut from the Actions window. The steps are in docs/manual.md."
 	fi
 	if [ "$launch_status" -ne 0 ]; then
 		printf '%s\n' "REAPER output:"

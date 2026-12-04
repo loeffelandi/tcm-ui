@@ -18,8 +18,26 @@ The checkout has to stay at that path. The scripts in the REAPER resource folder
 
 The install sets the SWS global startup action to the cue list and writes the previous action to `Scripts/TCM-UI/install-report.txt`. Restore that command id from the Actions window with SWS/S&M: Set global startup action. Clear the startup action with SWS/S&M: Clear global startup action. `TCM_SKIP_STARTUP=1 sh scripts/install.sh` registers the actions and leaves the startup action unchanged.
 
+The install also offers two shortcuts. It suggests C for New cue and Command-Shift-C for the cue list, or Ctrl-Shift-C when the machine is not macOS. REAPER asks for each key. `TCM_SKIP_KEYS=1 sh scripts/install.sh` leaves shortcuts unchanged. What the actions are for, and how to bind one from the Actions window, is in `docs/manual.md`.
+
 ## Develop
 
 Checks run with `sh scripts/check.sh`. Secrets belong only in `.env`. Decisions live in `docs/adr`. Behavior lives in `openspec/`.
 
 Two smoke tests run by hand in REAPER, on a project that already has Main, Drums, and Other. They are not part of `sh scripts/check.sh`. Run `tests/executor_smoke.lua` and `tests/marker_landing_smoke.lua` from the action list. They write `/tmp/tcm-executor-smoke.txt` and `/tmp/tcm-marker-landing-smoke.txt`.
+
+## Acknowledgements
+
+Thanks to the projects this is built on.
+
+* [SWS](https://www.sws-extension.org) — the extension API, including the global startup action ([reaper-oss/sws](https://github.com/reaper-oss/sws))
+* [ReaImGui](https://github.com/cfillion/reaimgui) — the window toolkit for the cue list
+* [Dear ImGui](https://github.com/ocornut/imgui) — the interface ReaImGui binds
+
+## License
+
+TCM-UI is under the MIT license. See `LICENSE`.
+
+The installer downloads SWS and ReaImGui into the REAPER resource folder. SWS is MIT. ReaImGui is LGPL-3.0 and stays under that license. Those binaries are not part of this repository.
+
+<a href="https://sustain-vt.de"><img src="docs/images/sustain-logo.webp" alt="Sustain – Andreas Schäfer" width="220"></a>
