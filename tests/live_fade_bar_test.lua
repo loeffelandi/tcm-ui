@@ -5,7 +5,7 @@ local fail, eq = harness.fail, harness.eq
 
 
 local cue = { time = 10, fade = "4", delay = "5" }
-eq(view.fade_remaining(cue, 10, true), 1, "bar starts full")
+eq(view.fade_remaining(cue, 10, true), 0, "bar starts empty")
 eq(view.fade_remaining(cue, 12, true), 0.5, "bar is half full")
 eq(view.fade_remaining(cue, 14, true), nil, "ended fade")
 eq(view.fade_remaining(cue, 9, true), nil, "cue has not started")

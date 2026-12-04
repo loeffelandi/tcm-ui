@@ -235,7 +235,7 @@ local function fade_remaining(cue, position, live)
 	if position < time or position >= time + fade then
 		return nil
 	end
-	return (time + fade - position) / fade
+	return (position - time) / fade
 end
 
 local function select_all(rows)
