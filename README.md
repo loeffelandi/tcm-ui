@@ -4,6 +4,10 @@ TCM-UI is a REAPER extension for Timecode Mate shows. It places the markers as e
 
 One open project is one song. An executor is a folder track. The cue list, docked under the arrange view, edits the cues. The arrange view is where the events sit in time.
 
+The timeline and the cue list edit the same cue. A fade set in the list moves the item's fade-in handle, and dragging that handle stores the fade back on the cue. Saving the item notes writes the command, cue number, name, fade, and delay back into the list, and an edit in the list updates those notes. The item length follows the executor mode, so the timeline is a preview of how long the output stays on. Hovering an item shows the command, the fade, and the delay.
+
+An executor is status or bump. Status holds until the next cue of that executor, and the last one holds to the end of the song. The item is that long. Bump is a short flash of half a second. When the fade is longer than that span, the item grows to the fade.
+
 ![Mr 24 in REAPER. The arrange view shows the executor folders, and the cue list is docked underneath.](docs/images/mr24.png)
 
 The list shows the time, the gap to the previous or next cue, the cue number and name, the command, the fade, and the delay. In the tab layout the tab is the executor and the row names the track inside it. The list layout shows the executor in its own column.
