@@ -24,6 +24,12 @@ Run `sh scripts/check.sh` before a commit and report the result, including when 
 - Work on a feature branch. Commits, pushes, and PRs only when the user asks for them in that message.
 - When the tool has subagents, exploration runs through them. Decisions and edits stay in the main run.
 
+## Decision hygiene
+- Before a non-trivial change, answer the triage: observable behavior goes to a spec, a durable rule with a rejected alternative and a cost goes to an ADR, a step goes to a task, and a bug against an existing rule needs only a fix and a test.
+- An ADR needs a checkable violation. Without a test, check, measurement, or review question it is a note, not a decision.
+- Load the `decision-hygiene` skill for ADR and spec wording.
+- A performance budget and a file boundary are decisions, not side effects of a feature.
+
 ## Decisions and behavior
 - A new technical decision is an ADR. Create one only with `adr new`, link only with `adr link`. Do not edit number, title, date, or link lines by hand. After that, fill in only Context, Decision, and Consequences.
 - An accepted ADR stays. Typos and wording are not a reason to touch it. Change it only with a new ADR: `adr new -s` supersedes, `adr new -l` supplements.

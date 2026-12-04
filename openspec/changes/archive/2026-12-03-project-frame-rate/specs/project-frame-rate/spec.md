@@ -1,0 +1,51 @@
+# Spec Delta
+
+## Purpose
+
+Shows the open project's frame rate on the cue list and lets the user set it to 25 or 30 frames per second.
+
+## ADDED Requirements
+
+### Requirement: The cue list shows the project frame rate
+The cue list MUST show the open project's frame rate. The control MUST be labeled Framerate.
+
+#### Scenario: The project is 30
+- **WHEN** the project frame rate is 30 and the user opens the cue list
+- **THEN** the Framerate control shows 30
+
+#### Scenario: The project is 25
+- **WHEN** the project frame rate is 25 and the user opens the cue list
+- **THEN** the Framerate control shows 25
+
+#### Scenario: Another rate stays visible
+- **WHEN** the project frame rate is 24 and the user opens the cue list
+- **THEN** the Framerate control shows 24
+
+### Requirement: The user can set 25 or 30
+The cue list MUST let the user set the project frame rate to 25 or to 30. Both rates MUST be non-drop. After the choice, the project MUST report that rate.
+
+#### Scenario: Switch to 25
+- **WHEN** the project frame rate is 30 and the user chooses 25
+- **THEN** the project frame rate is 25 and it is not drop frame
+
+#### Scenario: Switch to 30
+- **WHEN** the project frame rate is 25 and the user chooses 30
+- **THEN** the project frame rate is 30 and it is not drop frame
+
+### Requirement: Setting the rate leaves the cues
+Setting the frame rate MUST NOT move a cue, change an item length, or rewrite a marker name.
+
+#### Scenario: A cue stays at five seconds
+- **WHEN** a cue is at 5 seconds with the marker name `{Main}` and the user sets the frame rate to 25
+- **THEN** that cue is still at 5 seconds and the marker name is still `{Main}`
+
+### Requirement: A missing rate is 30
+When the project reports no positive frame rate, the extension MUST set the project frame rate to 30. Opening the cue list MUST NOT replace a positive rate the project already has.
+
+#### Scenario: No rate becomes 30
+- **WHEN** the project reports no positive frame rate and the user opens the cue list
+- **THEN** the project frame rate is 30 and the Framerate control shows 30
+
+#### Scenario: An existing 25 stays
+- **WHEN** the project frame rate is 25 and the user opens the cue list without choosing a rate
+- **THEN** the project frame rate is still 25
