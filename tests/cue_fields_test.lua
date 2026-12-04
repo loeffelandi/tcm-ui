@@ -101,6 +101,10 @@ local same_fields, _, same_move = fields.reconcile(stored, restored.notes)
 eq(same_fields.cue_name, "hit", "a matching block still reads the cue")
 eq(same_move, nil, "a matching block is not rewritten")
 
+local crlf_notes = restored.notes:gsub("\n", "\r\n")
+local _, _, crlf_move = fields.reconcile(stored, crlf_notes)
+eq(crlf_move, nil, "windows line endings do not cause a rewrite")
+
 local with_command = fields.encode({
 	command = "Go",
 	cue_number = "4",

@@ -171,6 +171,11 @@ local function values_differ(left, right)
 	return false
 end
 
+-- REAPER may restore item notes with CRLF after an undo; only the text decides a rewrite.
+local function normalize_endings(text)
+	return (text or ""):gsub("\r\n", "\n"):gsub("\r", "\n")
+end
+
 local function reconcile(ext_text, notes_text)
 	local ext_fields, ext_marker = classify(ext_text)
 	local note_fields, note_marker = classify(notes_text)
@@ -207,7 +212,7 @@ local function reconcile(ext_text, notes_text)
 	local changed = has_lines and values_differ(merged, has_ext and ext_fields or {})
 	local new_notes = splice(notes_text, merged)
 	local new_ext = encode(merged, marker_id)
-	local notes_differ = new_notes ~= (notes_text or "")
+	local notes_differ = new_notes ~= normalize_endings(notes_text)
 	local state_differ = new_ext ~= (ext_text or "")
 	if not notes_differ and not state_differ then
 		return merged, marker_id, nil
