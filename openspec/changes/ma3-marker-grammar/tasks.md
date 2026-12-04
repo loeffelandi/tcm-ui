@@ -3,7 +3,7 @@
 ## 1. Read the pair only at the end
 
 - [ ] 1.1 In `src/marker_syntax.lua`, strip an optional trailing `number/number` token before the grandMA3 token walk and remove `pair_sides` from the per-word branch. Reuse one helper for the shape check. Extend `tests/marker_syntax_test.lua` with `Hit 1/2`, `5 Hit 1/2 2/0`, `5 Chorus {Lights} 2/0.5`, and a decimal pair. Run the test and `sh scripts/check.sh`.
-- [ ] 1.2 Make `write_ma3` append `0/0` when both sides are empty and the cue name's last token is a pair. Extend the same test with a write-read round trip for `Hit 1/2` and for `Hit 1/2 now` with fade 2. Run the test and `sh scripts/check.sh`.
+- [ ] 1.2 Make `write_ma3` append `0/0` when both sides are empty and the cue name's last token is a pair. Extend the same test with a write-read round trip for `Hit 1/2`, for `Hit 1/2 now` with fade 2, and for a cue with fade 0 and delay 0 that keeps both explicit sides. Run the test and `sh scripts/check.sh`.
 
 ## 2. Use the selected syntax in landing and sync
 

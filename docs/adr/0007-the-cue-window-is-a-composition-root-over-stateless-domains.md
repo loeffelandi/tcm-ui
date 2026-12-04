@@ -4,7 +4,9 @@ Date: 2026-12-03
 
 ## Status
 
-Proposed
+Accepted
+
+Supplemented by [14. Name the allowed module-level state](0014-name-the-allowed-module-level-state.md)
 
 ## Context
 

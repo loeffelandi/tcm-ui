@@ -4,7 +4,7 @@ Date: 2026-12-03
 
 ## Status
 
-Accepted
+Superceded by [13. Retire the TCP theme patch](0013-retire-the-tcp-theme-patch.md)
 
 ## Context
 

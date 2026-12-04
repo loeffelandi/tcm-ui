@@ -6,6 +6,8 @@ Date: 2026-12-02
 
 Accepted
 
+Supplemented by [15. A childless Main lands as a plain track](0015-a-childless-main-lands-as-a-plain-track.md)
+
 ## Context
 
 One cue list is easier to read in the arrange view when its cues can sit on more than one row. The marker that Timecode Mate reads still has a single executor.

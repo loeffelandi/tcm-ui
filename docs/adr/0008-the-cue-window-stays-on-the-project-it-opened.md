@@ -4,9 +4,11 @@ Date: 2026-12-03
 
 ## Status
 
-Proposed
+Accepted
 
 Supplements [2. One REAPER project is one song](0002-one-reaper-project-is-one-song.md)
+
+Supplemented by [12. The host addresses the bound project by handle](0012-the-host-addresses-the-bound-project-by-handle.md)
 
 ## Context
 

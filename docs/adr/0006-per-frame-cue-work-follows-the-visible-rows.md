@@ -4,7 +4,7 @@ Date: 2026-12-03
 
 ## Status
 
-Proposed
+Accepted
 
 Related to the control bridge budget [10. One resident bridge owns the network; REAPER polls it](0010-one-resident-bridge-owns-the-network-reaper-polls-it.md)
 

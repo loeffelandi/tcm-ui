@@ -29,6 +29,21 @@ With 1000 cues and 40 executors, the cue list MUST stay interactive. Scrolling, 
 - **WHEN** the same profile runs with 2000 cues instead of 1000
 - **THEN** p50 rises by no more than 20 %
 
+### Requirement: The last played cue is marked
+While playback runs or live mode is on, the cue list MUST mark the cue with the latest time at or before the play position. A cue after the play position MUST NOT be marked. When every cue is after the play position, no cue is marked. While playback is stopped and live mode is off, the list MUST NOT read the play position and no cue is marked. The mark MUST stay separate from the checkbox selection.
+
+#### Scenario: The play position is between two cues
+- **WHEN** one cue is at 2 seconds, another cue is at 10 seconds, and the play position is 5 seconds
+- **THEN** the cue at 2 seconds is marked and the cue at 10 seconds is not
+
+#### Scenario: Playback has not reached a cue
+- **WHEN** every cue is after the play position
+- **THEN** no cue is marked
+
+#### Scenario: Stopped with live off
+- **WHEN** playback is stopped, live mode is off, and a cue sits before the last play position
+- **THEN** no cue is marked and the play position is not read
+
 ## ADDED Requirements
 
 ### Requirement: Cost follows the visible rows

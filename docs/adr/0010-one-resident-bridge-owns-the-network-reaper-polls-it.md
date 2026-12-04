@@ -4,7 +4,7 @@ Date: 2026-12-03
 
 ## Status
 
-Proposed
+Accepted
 
 Related to the control bridge budget [6. Per-frame cue work follows the visible rows](0006-per-frame-cue-work-follows-the-visible-rows.md)
 

@@ -4,7 +4,7 @@ Date: 2026-12-03
 
 ## Status
 
-Proposed
+Accepted
 
 Related [2. One REAPER project is one song](0002-one-reaper-project-is-one-song.md)
 

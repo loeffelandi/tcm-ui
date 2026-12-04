@@ -4,7 +4,7 @@
 
 - [ ] 1.1 Add `src/deck_wire.lua` with `encode_state(state)` and `decode_command(line)`. Verify `tests/deck_wire_test.lua` round-trips a full snapshot, rejects an unknown field, rejects a line without an `id`, and returns nil for a malformed line.
 - [ ] 1.2 Add `align(time, rate)` and `refuse(rate, drop)` to the same module. Verify the test covers 25 and 30 fps, a value exactly between two frames, a negative time, and `drop = 1` returning a refusal.
-- [ ] 1.3 Add `src/deck_wire.lua` and its test to `scripts/check.sh`. Verify `sh scripts/check.sh` exits 0.
+- [ ] 1.3 Verify `sh scripts/check.sh` discovers `tests/deck_wire_test.lua` by its suffix and exits 0. ADR 0005 owns the discovery; `scripts/check.sh` needs no edit for a new Lua test.
 
 ## 2. Host paths
 

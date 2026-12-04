@@ -6,8 +6,8 @@ A Stream Deck has to place and move cues while the arrangement plays, and show t
 
 ## What Changes
 
-- A resident bridge process outside REAPER binds `127.0.0.1` and exposes a small JSON API. It never reads or writes the project. It serves a state snapshot that REAPER writes and accepts commands as one file per request.
-- A headless control loop inside REAPER drains that command spool on `defer` and runs each command as one undo block through the existing host.
+- A resident bridge process outside REAPER binds `127.0.0.1` and exposes a small JSON API. It never reads or writes the project. It serves a state snapshot that REAPER writes and accepts commands as appended lines in one journal file.
+- A headless control loop inside REAPER drains that journal on `defer` and runs each command as one undo block through the existing host.
 - Commands: stamp a cue at the playhead on the target executor, nudge the current cue by whole frames or to the playhead, latch or clear the target executor, and create a new executor folder track and latch it.
 - State: playhead timecode, frame rate, playing flag, target executor, last cue, and whether a write is allowed right now.
 - Cue times coming from the API are rounded to the nearest frame boundary of the project frame rate. The API accepts and returns no subframe times.
