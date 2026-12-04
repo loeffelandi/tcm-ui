@@ -19,6 +19,7 @@ if not reaper.ImGui_CreateContext then
 end
 
 local host = require("reaper_host").new()
+local marker_landing = require("marker_landing")
 local window_state = require("cue_window.state")
 local state = window_state.new()
 local undo = require("undo")
@@ -131,6 +132,7 @@ local last_error = nil
 local error_streak = 0
 local focus_requested = false
 local dock_latched = false
+local markers_opened = false
 
 local function close_frame()
 	host.close_fade_undo()
@@ -169,6 +171,11 @@ local function dump_profile()
 end
 
 local function loop()
+	local run_markers
+	markers_opened, run_markers = marker_landing.open_once(markers_opened, host.project_matches())
+	if run_markers then
+		host.place_unlinked_markers()
+	end
 	local playing = host.is_playing()
 	local read_clock = playing or state.live
 	local position = nil

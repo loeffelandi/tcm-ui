@@ -329,6 +329,11 @@ end
 for _, needle in ipairs({ "Search", "Filter", "Live", "Settings", "Syntax", "Help", "Jump" }) do
 	calls(cues_script, needle, "cue list is missing " .. needle)
 end
+local settings_menu = slice(cues_script, "local function settings_menu", "local function right_tools")
+calls(settings_menu, "Land markers", "settings is missing Land markers")
+calls(settings_menu, "place_unlinked_markers", "Land markers does not place markers")
+calls(settings_menu, "frame_control(ui)", "settings dropped Framerate")
+calls(settings_menu, "syntax_control(ui)", "settings dropped Syntax")
 calls(cues_script, "view.select_all(displayed)", "command a does not select the drawn rows")
 calls(cues_script, "state.active_rows = active", "side by side does not gather every column")
 calls(cues_script, "state.active_rows = shown.filtered", "the list layout does not set its rows")

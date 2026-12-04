@@ -12,6 +12,10 @@ local function linked(ids, marker_id)
 	return false
 end
 
+local function marker_id(id)
+	return type(id) == "number" and id > 0
+end
+
 local function plan(folders, markers, linked_ids)
 	local names = {}
 	local known = {}
@@ -24,7 +28,7 @@ local function plan(folders, markers, linked_ids)
 	end
 	local pending = {}
 	for _, marker in ipairs(markers or {}) do
-		if not linked(linked_ids, marker.id) then
+		if marker_id(marker.id) and not linked(linked_ids, marker.id) then
 			pending[#pending + 1] = marker
 		end
 	end
@@ -88,7 +92,15 @@ local function follow(items, markers)
 	return updates
 end
 
+local function open_once(done, active)
+	if done or not active then
+		return done, false
+	end
+	return true, true
+end
+
 return {
 	plan = plan,
 	follow = follow,
+	open_once = open_once,
 }

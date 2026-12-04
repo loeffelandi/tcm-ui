@@ -7,6 +7,34 @@ local arrange = require("arrange_follow")
 local cue_fields = require("cue_fields")
 local project_scan = require("project_scan")
 local tracks = require("executor_tracks")
+local undo = require("undo")
+
+local LANE_ACTION = "Ruler: Show/hide all project markers"
+
+local function command_named(api, wanted)
+	if not api.CF_EnumerateActions then
+		return nil
+	end
+	local index = 0
+	while index < 20000 do
+		local command, name = api.CF_EnumerateActions(0, index, "")
+		if not command or command <= 0 then
+			return nil
+		end
+		if name == wanted then
+			return command
+		end
+		index = index + 1
+	end
+	return nil
+end
+
+local function hide_marker_lane(api)
+	local command = command_named(api, LANE_ACTION)
+	if command and api.GetToggleCommandState(command) == 1 then
+		api.Main_OnCommand(command, 0)
+	end
+end
 
 local fade_number = arrange.fade_number
 
@@ -197,6 +225,30 @@ local function attach(host, box)
 		end
 		invalidate()
 		return planned
+	end
+
+	function host.place_unlinked_markers()
+		if refuse_write() then
+			return
+		end
+		invalidate()
+		local snap = capture()
+		local linked = {}
+		for _, cue in ipairs(snap.cues) do
+			if cue.marker_id ~= nil then
+				linked[#linked + 1] = cue.marker_id
+			end
+		end
+		local planned = landing.plan(snap.folders, snap.markers, linked)
+		if #planned.items > 0 then
+			local ok, err = undo.run(reaper, "TCM Show markers", function()
+				return host.land_markers()
+			end)
+			if not ok then
+				error(err, 0)
+			end
+		end
+		hide_marker_lane(reaper)
 	end
 
 	function host.follow_marker_positions()

@@ -105,6 +105,10 @@ local manual_lines = {
 	"open the Actions window",
 	"add a shortcut in the Main section",
 	"An idle cue list passes a main shortcut through.",
+	"lands unlinked markers",
+	"hides the ruler marker lane",
+	"Settings contains Land markers",
+	"is the follow loop",
 }
 for _, line in ipairs(manual_lines) do
 	require_text(manual, line, "manual is missing " .. line)

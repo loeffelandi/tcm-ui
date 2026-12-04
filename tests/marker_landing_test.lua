@@ -87,6 +87,17 @@ eq(created.tracks[1].marker_track, nil, "created plan has no marker child")
 eq(created.items[1].folder, "Main", "item lands on created Main")
 eq(created.items[1].track, "Main", "created item uses the folder track")
 
+local mixed = landing.plan({}, {
+	{ id = false, pos = 1, name = "no" },
+	{ id = -1, pos = 2, name = "neg" },
+	{ id = 0, pos = 3, name = "zero" },
+	{ pos = 4, name = "missing" },
+	{ id = 4, pos = 5, name = "kept" },
+}, {})
+eq(#mixed.items, 1, "a bad marker id is skipped")
+eq(mixed.items[1].marker_id, 4, "the positive id is planned")
+eq(mixed.items[1].name, "kept", "the kept marker name")
+
 local moved = landing.follow({
 	{ marker_id = 3, position = 10, length = 0.5 },
 }, {
@@ -136,5 +147,176 @@ folder_host.land_markers()
 eq(folder.CountTracks(0), 2, "landing adds no second Main")
 eq(folder.CountTrackMediaItems(folder_main), 1, "the marker lands on the folder")
 eq(folder.GetMediaTrackInfo_Value(folder_main, "I_FOLDERDEPTH"), 1, "Main with a child stays a folder")
+
+local function arm_lane(reaper, shown)
+	reaper.lane_hidden = not shown
+	reaper.lane_commands = 0
+	reaper.CF_EnumerateActions = function(_, index)
+		if index == 0 then
+			return 40326, "Ruler: Show/hide all project markers"
+		end
+		return 0, ""
+	end
+	reaper.GetToggleCommandState = function(command)
+		if command ~= 40326 or reaper.lane_hidden then
+			return 0
+		end
+		return 1
+	end
+	reaper.Main_OnCommand = function(command)
+		if command == 40326 then
+			reaper.lane_commands = reaper.lane_commands + 1
+			reaper.lane_hidden = true
+		end
+	end
+end
+
+local function track_named(reaper, name)
+	for index = 0, reaper.CountTracks(0) - 1 do
+		local track = reaper.GetTrack(0, index)
+		local _, got = reaper.GetTrackName(track)
+		if got == name then
+			return track
+		end
+	end
+	return nil
+end
+
+local function marker_named(reaper, id)
+	local index = 0
+	while true do
+		local count, _, _, _, name, marker_id = reaper.EnumProjectMarkers3(0, index)
+		if count == 0 then
+			return nil
+		end
+		if marker_id == id then
+			return name
+		end
+		index = index + 1
+	end
+end
+
+local function stored_marker(item)
+	local _, text = reaper.GetSetMediaItemInfo_String(item, "P_EXT:TCM", "", false)
+	local id = text:match("marker=(%d+)")
+	if id then
+		return tonumber(id)
+	end
+	return nil
+end
+
+local shown = fake.new()
+_G.reaper = shown
+arm_lane(shown, true)
+shown.InsertTrackAtIndex(0, true)
+local video = shown.GetTrack(0, 0)
+shown.GetSetMediaTrackInfo_String(video, "P_NAME", "Video", true)
+shown.AddMediaItemToTrack(video)
+local hero = shown.AddProjectMarker2(0, false, 1.5, 0, "Hero", -1, 0)
+local hit = shown.AddProjectMarker2(0, false, 4, 0, "4 hit", -1, 0)
+local shown_host = hostmod.new()
+shown_host.place_unlinked_markers()
+eq(shown.CountTracks(0), 2, "landing adds Main beside the video track")
+eq(shown.CountTrackMediaItems(video), 1, "the video track keeps its item")
+local main = track_named(shown, "Main")
+eq(main ~= nil, true, "Main exists")
+eq(shown.GetMediaTrackInfo_Value(main, "I_FOLDERDEPTH"), 0, "Main stays a plain track")
+eq(shown.CountTrackMediaItems(main), 2, "both markers land on Main")
+eq(stored_marker(shown.GetTrackMediaItem(main, 0)), hero, "the first item stores its marker")
+eq(stored_marker(shown.GetTrackMediaItem(main, 1)), hit, "the second item stores its marker")
+eq(marker_named(shown, hero), "Hero", "the hero name stays")
+eq(marker_named(shown, hit), "4 hit", "the hit name stays")
+eq(#shown.undo_blocks, 1, "one undo step")
+eq(shown.undo_blocks[1], "TCM Show markers", "the undo step is named")
+eq(shown.lane_hidden, true, "the lane is hidden")
+shown_host.place_unlinked_markers()
+eq(shown.CountTrackMediaItems(main), 2, "a second pass adds no item")
+eq(#shown.undo_blocks, 1, "a second pass adds no undo step")
+shown.DeleteTrackMediaItem(main, shown.GetTrackMediaItem(main, 0))
+shown_host.place_unlinked_markers()
+eq(shown.CountTrackMediaItems(main), 2, "a deleted item is landed again")
+eq(#shown.undo_blocks, 2, "the restored item is one undo step")
+
+local wash_project = fake.new()
+_G.reaper = wash_project
+arm_lane(wash_project, true)
+wash_project.InsertTrackAtIndex(0, true)
+local wash = wash_project.GetTrack(0, 0)
+wash_project.GetSetMediaTrackInfo_String(wash, "P_NAME", "Wash", true)
+wash_project.SetMediaTrackInfo_Value(wash, "I_FOLDERDEPTH", 1)
+wash_project.InsertTrackAtIndex(1, true)
+local lamps = wash_project.GetTrack(0, 1)
+wash_project.GetSetMediaTrackInfo_String(lamps, "P_NAME", "Lamps", true)
+wash_project.SetMediaTrackInfo_Value(lamps, "I_FOLDERDEPTH", -1)
+local wash_host = hostmod.new()
+wash_project.AddProjectMarker2(0, false, 2, 0, "{Wash} 1 lamp", -1, 0)
+wash_host.place_unlinked_markers()
+eq(track_named(wash_project, "Main"), nil, "Wash does not create Main")
+eq(wash_project.CountTrackMediaItems(wash), 1, "the marker lands on Wash")
+
+local quiet = fake.new()
+_G.reaper = quiet
+arm_lane(quiet, true)
+local quiet_host = hostmod.new()
+quiet_host.place_unlinked_markers()
+eq(quiet.CountTracks(0), 0, "an empty pass creates no track")
+eq(#quiet.undo_blocks, 0, "an empty pass adds no undo step")
+eq(quiet.lane_hidden, true, "an empty pass hides the lane")
+
+local bare = fake.new()
+_G.reaper = bare
+bare.AddProjectMarker2(0, false, 1, 0, "Hero", -1, 0)
+local bare_host = hostmod.new()
+bare_host.place_unlinked_markers()
+eq(bare.CountTrackMediaItems(track_named(bare, "Main")), 1, "items remain when the lane cannot be hidden")
+
+local other = fake.new()
+_G.reaper = other
+arm_lane(other, true)
+local active = "other"
+function other.EnumProjects(index)
+	if index == -1 then
+		return active
+	end
+	if index == 0 then
+		return "bound", "/shows/Video.RPP"
+	end
+	return nil
+end
+local other_host = hostmod.new()
+other_host.bind_project("bound", "Video.RPP")
+other.AddProjectMarker2(0, false, 1, 0, "Hero", -1, 0)
+other_host.place_unlinked_markers()
+eq(other.CountTracks(0), 0, "another tab creates no track")
+eq(#other.undo_blocks, 0, "another tab adds no undo step")
+eq(other.lane_commands, 0, "another tab leaves the lane")
+eq(other.lane_hidden, false, "the lane stays shown")
+
+local opened = false
+local open_calls = 0
+local function open_frame(active)
+	local run
+	opened, run = landing.open_once(opened, active)
+	if run then
+		open_calls = open_calls + 1
+	end
+end
+open_frame(false)
+eq(opened, false, "an inactive frame does not consume the open pass")
+eq(open_calls, 0, "an inactive frame does not run")
+open_frame(true)
+open_frame(true)
+eq(opened, true, "the first active frame takes the open pass")
+eq(open_calls, 1, "two active frames call the pass once")
+
+local cues = assert(io.open("scripts/tcm-cues.lua", "r"))
+local cues_body = cues:read("*a")
+cues:close()
+if not cues_body:find("marker_landing.open_once(markers_opened, host.project_matches())", 1, true) then
+	fail("the cue list does not arm the open pass")
+end
+if not cues_body:find("host.place_unlinked_markers()", 1, true) then
+	fail("the cue list does not place markers")
+end
 
 harness.ok()

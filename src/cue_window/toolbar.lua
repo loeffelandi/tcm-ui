@@ -257,6 +257,9 @@ local function settings_menu(ui)
 	if ui.mark_popup(ui.reaper.ImGui_BeginPopup(ui.ctx, "settings")) then
 		frame_control(ui)
 		syntax_control(ui)
+		if ui.reaper.ImGui_Button(ui.ctx, "Land markers") then
+			ui.host.place_unlinked_markers()
+		end
 		ui.reaper.ImGui_EndPopup(ui.ctx)
 	end
 end
