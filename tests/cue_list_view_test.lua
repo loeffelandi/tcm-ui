@@ -179,6 +179,16 @@ local pair = { { marker_id = 1, time = 2 }, { marker_id = 2, time = 8 } }
 eq(view.insert_time(pair, 2, "above"), 5, "add above sits halfway to the previous cue")
 eq(view.insert_time(click_rows, 3, "below"), 9, "add below the last cue is one second later")
 eq(view.insert_time(click_rows, 1, "above"), 1, "add above the first cue is one second earlier")
+local same_time = {
+	{ marker_id = 1, time = 2 },
+	{ marker_id = 2, time = 2 },
+	{ marker_id = 3, time = 8 },
+}
+eq(view.insert_time(same_time, 2, "above"), 2, "add above a shared time stays at that time")
+eq(view.insert_time({ { marker_id = 1, time = 0 } }, 1, "above"), -1, "add above zero may pass zero")
+eq(view.parse_clock("1::30", 25), nil, "an empty clock field is rejected")
+eq(view.parse_clock(":30", 25), nil, "a leading empty clock field is rejected")
+eq(view.parse_clock("1:30:", 25), nil, "a trailing empty clock field is rejected")
 
 local same = {
 	{ marker_id = 1, time = 2, folder = "Main", cue_number = "1" },
@@ -285,6 +295,29 @@ for _, needle in ipairs({ "Search", "Filter", "Live", "Settings", "Syntax", "Hel
 	calls(cues_script, needle, "cue list is missing " .. needle)
 end
 calls(cues_script, "view.select_all(displayed)", "command a does not select the drawn rows")
+calls(cues_script, "state.active_rows = active", "side by side does not gather every column")
+calls(cues_script, "state.active_rows = shown.filtered", "the list layout does not set its rows")
+if cues_script:find("ui.state.active_rows = drawn", 1, true) then
+	fail("a column overwrites the active rows")
+end
+calls(cues_script, "menu_targets(ui.list_rows or all_rows", "the delete and color menu does not use the full selection")
+local exec_modal = slice(cues_script, "local function exec_config_modal", "local function settings_menu")
+calls(exec_modal, "menus.end_color_undo(ui)", "closing ExecConfig leaves the color undo open")
+if exec_modal:find('ImGui_RadioButton(ui.ctx, "status##" .. name, mode == "status") then', 1, true) then
+	fail("an unchanged status radio opens an undo step")
+end
+if exec_modal:find('ImGui_RadioButton(ui.ctx, "bump##" .. name, mode == "bump") then', 1, true) then
+	fail("an unchanged bump radio opens an undo step")
+end
+if not cues_script:find("elseif focused and not hold_keys and not was_holding then", 1, true) then
+	fail("a focused idle window does not forward REAPER shortcuts")
+end
+if cues_script:find("elseif state.edits_allowed and focused and not hold_keys", 1, true) then
+	fail("the shortcut passthrough is gated on edits")
+end
+if not cues_script:find("host.close_fade_undo", 1, true) or not cues_script:find("reaper.atexit", 1, true) then
+	fail("a fade drag undo block is not closed on exit")
+end
 local dock = slice(cues_script, "if not dock_latched then", "if not focus_requested then")
 calls(dock, "ImGui_Cond_Always", "open does not force the bottom docker")
 calls(dock, "bottom_dock_id(reaper.DockGetPosition)", "placement does not ask for the bottom docker")
@@ -313,7 +346,7 @@ if not escape_branch or not escape_branch:find("window_state.clear(state)", 1, t
 	fail("escape does not clear the selection before forwarding")
 end
 local escape_chord = slice(cues_script, "local function escape_chord", "local function row_menu_body")
-if not escape_chord or not escape_chord:find("if not ui.reaper.ImGui_IsKeyPressed or not ui.reaper.ImGui_Key_Escape then", 1, true) then
+if not escape_chord or not escape_chord:find("not chord_ready(ui) or not ui.reaper.ImGui_Key_Escape", 1, true) then
 	fail("escape runs when the key query is missing")
 end
 if not escape_chord:find("window_state.selection_count(ui.state) < 1", 1, true) then

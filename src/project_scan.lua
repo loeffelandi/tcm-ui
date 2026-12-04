@@ -106,11 +106,11 @@ local function assign_tracks(rows)
 	return roles, folders
 end
 
-local function read_markers()
+local function read_markers(project)
 	local list = {}
 	local index = 0
 	while true do
-		local retval, isrgn, pos, _, name, id, color = reaper.EnumProjectMarkers3(0, index)
+		local retval, isrgn, pos, _, name, id, color = reaper.EnumProjectMarkers3(project or 0, index)
 		if retval == 0 then
 			break
 		end
@@ -122,11 +122,12 @@ local function read_markers()
 	return list
 end
 
-local function scan(mode_of)
+local function scan(mode_of, project)
 	local rows = {}
-	local count = reaper.CountTracks(0)
+	local handle = project or 0
+	local count = reaper.CountTracks(handle)
 	for index = 0, count - 1 do
-		local track = reaper.GetTrack(0, index)
+		local track = reaper.GetTrack(handle, index)
 		rows[#rows + 1] = {
 			index = index,
 			track = track,

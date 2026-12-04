@@ -23,13 +23,13 @@ local function track_mode(track, value)
 	tracks.write_mode(reaper, track, value)
 end
 
-local function read_markers()
-	return project_scan.read_markers()
+local function read_markers(project)
+	return project_scan.read_markers(project)
 end
 
-local function scan_project()
-	local cues, items_by_key, folders, modes, program_item, moves = project_scan.scan(track_mode)
-	local classed = cue_links.classify(cues, read_markers())
+local function scan_project(project)
+	local cues, items_by_key, folders, modes, program_item, moves = project_scan.scan(track_mode, project)
+	local classed = cue_links.classify(cues, read_markers(project))
 	local kept = {}
 	local kept_items = {}
 	for _, cue in ipairs(cues) do
@@ -59,10 +59,16 @@ local function new()
 	local theme_id_wait = 0
 	local theme_tries = 0
 	local theme_button_state = nil
+	local bound_project = nil
+	local bound_label = "project 0"
+
+	local function project()
+		return bound_project ~= nil and bound_project or 0
+	end
 
 	local function project_state()
 		if reaper.GetProjectStateChangeCount then
-			return reaper.GetProjectStateChangeCount(0)
+			return reaper.GetProjectStateChangeCount(project())
 		end
 		return nil
 	end
@@ -81,7 +87,7 @@ local function new()
 
 	local function rename_marker(cue)
 		local marker = nil
-		for _, candidate in ipairs(read_markers()) do
+		for _, candidate in ipairs(read_markers(project())) do
 			if candidate.id == cue.marker_id then
 				marker = candidate
 				break
@@ -174,11 +180,11 @@ local function new()
 			return box.snapshot
 		end
 		box.structure_dirty = false
-		local cues, items_by_key, folders, modes, program_item, duplicates, shared, moves = scan_project()
+		local cues, items_by_key, folders, modes, program_item, duplicates, shared, moves = scan_project(project())
 		if box.batch == 0 and host.allows_write() then
 			apply_note_moves(cues, items_by_key, moves)
 		end
-		local markers = read_markers()
+		local markers = read_markers(project())
 		local marker_by_id = {}
 		for _, marker in ipairs(markers) do
 			marker_by_id[marker.id] = marker
@@ -260,8 +266,6 @@ local function new()
 		end
 	end
 
-	local bound_project = nil
-	local bound_label = "project 0"
 	local flush_permit = false
 	local fade_clock = 0
 
@@ -314,7 +318,7 @@ local function new()
 	end
 
 	function host.get_ext(key)
-		local found, value = reaper.GetProjExtState(0, SECTION, key)
+		local found, value = reaper.GetProjExtState(project(), SECTION, key)
 		if found == 1 or found == true then
 			return value
 		end
@@ -325,7 +329,7 @@ local function new()
 		if refuse_write() then
 			return
 		end
-		reaper.SetProjExtState(0, SECTION, key, value or "")
+		reaper.SetProjExtState(project(), SECTION, key, value or "")
 	end
 
 	function host.list_markers()
@@ -336,7 +340,7 @@ local function new()
 		if refuse_write() then
 			return
 		end
-		local wrote = reaper.SetProjectMarker3(0, id, false, pos, 0, name, color or 0)
+		local wrote = reaper.SetProjectMarker3(project(), id, false, pos, 0, name, color or 0)
 		if wrote then
 			remember_marker(id, pos, name, color or 0)
 		end
@@ -348,7 +352,7 @@ local function new()
 		if refuse_write() then
 			return
 		end
-		local id = reaper.AddProjectMarker2(0, false, pos, 0, name, -1, color or 0)
+		local id = reaper.AddProjectMarker2(project(), false, pos, 0, name, -1, color or 0)
 		if type(id) ~= "number" or id < 0 then
 			return nil
 		end
@@ -358,14 +362,23 @@ local function new()
 	end
 
 	function host.is_playing()
+		if reaper.GetPlayStateEx then
+			return (reaper.GetPlayStateEx(project()) & 1) == 1
+		end
 		return (reaper.GetPlayState() & 1) == 1
 	end
 
 	function host.play_position()
+		if reaper.GetPlayPositionEx then
+			return reaper.GetPlayPositionEx(project())
+		end
 		return reaper.GetPlayPosition()
 	end
 
 	function host.edit_position()
+		if reaper.GetCursorPositionEx then
+			return reaper.GetCursorPositionEx(project())
+		end
 		return reaper.GetCursorPosition()
 	end
 
@@ -373,14 +386,22 @@ local function new()
 		if refuse_write() then
 			return
 		end
-		reaper.SetEditCurPos(pos, true, false)
+		if reaper.SetEditCurPos2 then
+			reaper.SetEditCurPos2(project(), pos, true, false)
+		else
+			reaper.SetEditCurPos(pos, true, false)
+		end
 	end
 
 	function host.jump_to(pos)
 		if refuse_write() then
 			return
 		end
-		reaper.SetEditCurPos(tonumber(pos) or 0, true, true)
+		if reaper.SetEditCurPos2 then
+			reaper.SetEditCurPos2(project(), tonumber(pos) or 0, true, true)
+		else
+			reaper.SetEditCurPos(tonumber(pos) or 0, true, true)
+		end
 	end
 
 	function host.project_state()
@@ -388,7 +409,7 @@ local function new()
 	end
 
 	function host.frame_rate()
-		local rate = reaper.TimeMap_curFrameRate(0)
+		local rate = reaper.TimeMap_curFrameRate(project())
 		return rate
 	end
 
@@ -428,7 +449,7 @@ local function new()
 		local track = nil
 		for _, folder in ipairs(capture().folders) do
 			if folder.name == context.folder then
-				track = reaper.GetTrack(0, folder.index)
+				track = folder.track or reaper.GetTrack(project(), folder.index)
 			end
 		end
 		if not track then
@@ -478,7 +499,7 @@ local function new()
 	end
 
 	function host.track_context()
-		return tracks.context(reaper, capture().folders, track_name)
+		return tracks.context(reaper, capture().folders, track_name, project())
 	end
 
 	function host.list_cue_rows()
@@ -607,7 +628,7 @@ local function new()
 	end
 
 	function host.selected_track_color()
-		local track = reaper.GetSelectedTrack and reaper.GetSelectedTrack(0, 0) or nil
+		local track = reaper.GetSelectedTrack and reaper.GetSelectedTrack(project(), 0) or nil
 		return tracks.shown_color(reaper, track, colors.custom_color)
 	end
 
@@ -617,6 +638,7 @@ local function new()
 	box.refuse_write = refuse_write
 	box.now_seconds = now_seconds
 	box.project_state = project_state
+	box.project = project
 	require("cue_items").attach(host, box)
 	require("cue_edits").attach(host, box)
 	return host

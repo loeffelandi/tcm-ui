@@ -48,6 +48,14 @@ if math.floor(roles.playhead / 256) == math.floor(roles.selection / 256) then
 end
 
 local red, green, blue = channels(roles.button)
+local track_color = assert(io.open("scripts/tcm-track-color.lua", "r"))
+local track_body = track_color:read("*a")
+track_color:close()
+for _, needle in ipairs({ "theme.push(ui)", "ImGui_CreateFont", "Undo_BeginBlock", "reaper.atexit(end_color)", "local current = host.selected_track_color()" }) do
+	if not track_body:find(needle, 1, true) then
+		fail("the track color window is missing " .. needle)
+	end
+end
 local hover_red, hover_green, hover_blue = channels(roles.button_hovered)
 local active_red, active_green, active_blue = channels(roles.button_active)
 if hover_red <= red or hover_green <= green or hover_blue <= blue then

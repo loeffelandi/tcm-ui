@@ -19,8 +19,7 @@ eq(window_state.selection_count(state), 1, "a false flag is not a selection")
 state.selected[9] = true
 eq(window_state.selection_count(state), 2, "two flags are two selections")
 
-local cleared = window_state.new()
-cleared.selected[4] = true
+local cleared = window_state.new()cleared.selected[4] = true
 cleared.selected[9] = false
 cleared.selected[-7] = true
 cleared.anchor = 4
@@ -41,6 +40,24 @@ eq(window_state.bottom_dock_id(positions({ [0] = 1, [1] = 3 })), -1, "no bottom 
 eq(window_state.bottom_dock_id(nil), -1, "a missing query uses the first docker")
 eq(window_state.bottom_dock_id(positions({ [0] = -1, [3] = 0 })), ~3, "an unknown position is skipped")
 eq(window_state.bottom_dock_id(positions({ [4] = 0, [1] = 0 })), ~1, "the lowest bottom index wins")
+
+local prune_ui = {
+	buffers = { ["4fade"] = "2", ["4#sent"] = "2", ["9fade"] = "3" },
+	opened_with = { ["4fade"] = "1", ["9fade"] = "1" },
+	active = { ["4fade"] = true, ["9fade"] = true },
+	edit_field = { ["4fade"] = true, ["9fade"] = true },
+	edit_session = { ["4fade"] = true, ["9fade"] = true },
+	field_apply = { ["4fade"] = function() end, ["9fade"] = function() end },
+}
+editing.prune(prune_ui, { { marker_id = 4 } })
+eq(prune_ui.buffers["4fade"], "2", "a live token keeps its buffer")
+eq(prune_ui.buffers["4#sent"], "2", "a live sent marker keeps its buffer")
+eq(prune_ui.buffers["9fade"], nil, "a gone token drops its buffer")
+eq(prune_ui.opened_with["9fade"], nil, "a gone token drops its opened value")
+eq(prune_ui.active["9fade"], nil, "a gone token drops its active flag")
+eq(prune_ui.edit_field["9fade"], nil, "a gone token drops its edit flag")
+eq(prune_ui.edit_session["9fade"], nil, "a gone token drops its session flag")
+eq(prune_ui.field_apply["9fade"], nil, "a gone token drops its closure")
 
 local rows = {
 	{ marker_id = 4 },

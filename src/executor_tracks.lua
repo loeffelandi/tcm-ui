@@ -55,7 +55,7 @@ end
 
 local function show_folder_icons(api, folders)
 	for _, folder in ipairs(folders or {}) do
-		local track = api.GetTrack(0, folder.index)
+		local track = folder.track or api.GetTrack(0, folder.index)
 		if track then
 			show_icon(api, track, read_mode(api, track))
 		end
@@ -94,7 +94,7 @@ local function child_track(api, folders, folder_name, child_name)
 		if folder.name == folder_name then
 			for _, child in ipairs(folder.children or {}) do
 				if child.name == child_name then
-					return api.GetTrack(0, child.index)
+					return child.track or api.GetTrack(0, child.index)
 				end
 			end
 		end
@@ -117,8 +117,8 @@ local function shown_color(api, track, custom_color)
 	return custom_color(api.GetMediaTrackInfo_Value(track, "I_CUSTOMCOLOR"))
 end
 
-local function context(api, folders, track_name)
-	local track = api.GetSelectedTrack(0, 0)
+local function context(api, folders, track_name, project)
+	local track = api.GetSelectedTrack(project or 0, 0)
 	if not track then
 		return nil
 	end
@@ -132,9 +132,9 @@ local function context(api, folders, track_name)
 			end
 		end
 	end
-	local count = api.CountTracks(0)
+	local count = api.CountTracks(project or 0)
 	for index = 0, count - 1 do
-		if api.GetTrack(0, index) == track then
+		if api.GetTrack(project or 0, index) == track then
 			local name = track_name and track_name(track) or ""
 			return { name = name, folder = "", index = index }
 		end

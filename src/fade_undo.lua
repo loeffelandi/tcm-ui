@@ -28,9 +28,18 @@ local function new()
 	local function is_open()
 		return open
 	end
+	local function close()
+		if not open then
+			return false
+		end
+		open = false
+		last = nil
+		return true
+	end
 	return {
 		step = step,
 		is_open = is_open,
+		close = close,
 	}
 end
 

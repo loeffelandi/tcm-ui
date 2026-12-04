@@ -373,6 +373,23 @@ function watch(ui, marker_id, edit_token)
 	end
 end
 
+function prune(ui, rows)
+	local live = {}
+	for _, row in ipairs(rows or {}) do
+		if row.marker_id ~= nil then
+			live[tostring(row.marker_id)] = true
+		end
+	end
+	for _, store in ipairs({ ui.buffers, ui.opened_with, ui.active, ui.edit_field, ui.edit_session, ui.field_apply }) do
+		for key in pairs(store) do
+			local id = tostring(key):match("^(-?%d+)")
+			if id and not live[id] then
+				store[key] = nil
+			end
+		end
+	end
+end
+
 function show_text(ui, marker_id, label, token, keep)
 	local shown = ((label ~= nil and label ~= "") and label or " ") .. "###pick" .. token
 	local width = ui.reaper.ImGui_GetContentRegionAvail(ui.ctx)
@@ -397,6 +414,7 @@ return {
 	flush_bound = flush_bound,
 	settle = settle_edits,
 	watch = watch,
+	prune = prune,
 	show_text = show_text,
 	draw_highlight = draw_highlight,
 	opens_on_click = opens_on_click,

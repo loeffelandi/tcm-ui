@@ -129,5 +129,11 @@ local skip_body = skip_at and loop_body:sub(skip_at, skip_stop)
 if not skip_body or not skip_body:find("redraw.keep(reaper, ctx)", 1, true) then
 	harness.fail("an idle frame does not keep the context")
 end
+if not skip_body or not skip_body:find("if not dock_latched then", 1, true) then
+	harness.fail("a docked window still skips Begin")
+end
+if loop_body:find("redraw.wants(gate, sample) and dock_latched", 1, true) then
+	harness.fail("the idle gate skips Begin after the dock latch")
+end
 
 harness.ok()

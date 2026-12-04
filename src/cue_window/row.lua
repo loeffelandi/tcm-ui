@@ -285,6 +285,13 @@ local function draw(ui, row, scope)
 		if marker_id == scope.marked and playhead and ui.reaper.ImGui_TableGetCellBgRect and ui.reaper.ImGui_DrawList_AddRect then
 			local frame_x, frame_y = ui.reaper.ImGui_TableGetCellBgRect(ui.ctx, 0)
 			local _, _, frame_right, frame_bottom = ui.reaper.ImGui_TableGetCellBgRect(ui.ctx, scope.columns - 1)
+			if ui.reaper.ImGui_GetWindowPos and ui.reaper.ImGui_GetWindowContentRegionMin and ui.reaper.ImGui_GetWindowContentRegionMax then
+				local window_x = ui.reaper.ImGui_GetWindowPos(ui.ctx)
+				local content_min = ui.reaper.ImGui_GetWindowContentRegionMin(ui.ctx)
+				local content_max = ui.reaper.ImGui_GetWindowContentRegionMax(ui.ctx)
+				frame_x = window_x + content_min
+				frame_right = window_x + content_max
+			end
 			local draw = ui.reaper.ImGui_GetWindowDrawList(ui.ctx)
 			ui.reaper.ImGui_DrawList_AddRect(draw, frame_x, frame_y, frame_right, frame_bottom, playhead, 0, 0, 1.5)
 		end

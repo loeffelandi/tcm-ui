@@ -19,29 +19,7 @@ local function program_end_from(item)
 	return position + length
 end
 
-local function lengths_for(cues, modes, ending)
-	local groups = {}
-	local order = {}
-	for _, cue in ipairs(cues or {}) do
-		local folder = cue.folder or ""
-		if not groups[folder] then
-			groups[folder] = {}
-			order[#order + 1] = folder
-		end
-		local list = groups[folder]
-		list[#list + 1] = cue
-	end
-	local by_key = {}
-	for _, folder in ipairs(order) do
-		local list = groups[folder]
-		local mode = modes and modes[folder] or nil
-		local planned = timeline.item_lengths(list, mode, ending)
-		for index, cue in ipairs(list) do
-			by_key[cue.key] = planned[index]
-		end
-	end
-	return by_key
-end
+local lengths_for = arrange.lengths_for
 
 local function set_item_length(item, length)
 	local current = reaper.GetMediaItemInfo_Value(item, "D_LENGTH") or 0
@@ -121,8 +99,11 @@ local function attach(host, box)
 		box.snapshot.markers = next_markers
 	end
 
-	local function create_cue_item(track_index, position, fields)
-		local track = reaper.GetTrack(0, track_index)
+	local function create_cue_item(track_index, position, fields, project)
+		local track = reaper.GetTrack(project or 0, track_index)
+		if not track then
+			return nil
+		end
 		local item = reaper.AddMediaItemToTrack(track)
 		reaper.SetMediaItemInfo_Value(item, "D_POSITION", position)
 		local take = reaper.AddTakeToMediaItem(item)
@@ -144,7 +125,10 @@ local function attach(host, box)
 		if not fields or fields.marker_id == nil then
 			return nil
 		end
-		local item = create_cue_item(track_index, position, fields)
+		local item = create_cue_item(track_index, position, fields, box.project and box.project() or 0)
+		if not item then
+			return nil
+		end
 		box.structure_dirty = true
 		invalidate()
 		local snap = capture()
@@ -194,7 +178,7 @@ local function attach(host, box)
 					fade = item.fade,
 					delay = item.delay,
 					marker_id = item.marker_id,
-				})
+				}, box.project and box.project() or 0)
 			end
 		end
 		invalidate()
@@ -204,7 +188,7 @@ local function attach(host, box)
 		for _, name in ipairs(created) do
 			for _, folder in ipairs(capture().folders) do
 				if folder.name == name and #folder.children == 0 then
-					local track = reaper.GetTrack(0, folder.index)
+					local track = folder.track or reaper.GetTrack(0, folder.index)
 					if track then
 						reaper.SetMediaTrackInfo_Value(track, "I_FOLDERDEPTH", 0)
 					end
@@ -235,6 +219,12 @@ local function attach(host, box)
 		box.followed_state = project_state()
 		invalidate()
 		return updates
+	end
+
+	function host.close_fade_undo()
+		if box.fade_drag.close() and reaper.Undo_EndBlock then
+			reaper.Undo_EndBlock("TCM Fade", -1)
+		end
 	end
 
 	function host.follow_cue_items()
@@ -359,7 +349,7 @@ local function attach(host, box)
 			end
 		end
 		if marker_id ~= nil and not keep_marker then
-			reaper.DeleteProjectMarker(0, marker_id, false)
+			reaper.DeleteProjectMarker(box.project and box.project() or 0, marker_id, false)
 		end
 		if box.batch > 0 then
 			drop_cue_from_snapshot(marker_id)

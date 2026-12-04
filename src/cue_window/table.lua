@@ -101,7 +101,6 @@ local function row_map(drawn)
 end
 
 local function draw_rows(ui, drawn, all_rows, show_executor, position, marked, do_scroll, scroll_target, table_id)
-	ui.state.active_rows = drawn
 	local track_only = show_executor == "track"
 	local show_track = show_executor == true or track_only
 	local columns = show_track and 9 or 8
@@ -210,6 +209,7 @@ end
 
 local function layout(ui, shown)
 	local state = ui.state
+	state.active_rows = {}
 	local names = shown.names
 	local frame = shown.frame
 	if state.layout == "neben" then
@@ -218,6 +218,13 @@ local function layout(ui, shown)
 		if count == 0 then
 			ui.reaper.ImGui_Text(ui.ctx, "")
 		end
+		local active = {}
+		for _, name in ipairs(names) do
+			for _, row in ipairs(shown.by_folder[name] or {}) do
+				active[#active + 1] = row
+			end
+		end
+		state.active_rows = active
 		for column, name in ipairs(names) do
 			local column_width = count > 0 and (width / count) or width
 			if ui.reaper.ImGui_BeginChild(ui.ctx, "col" .. name, column_width, 0) then
@@ -238,6 +245,7 @@ local function layout(ui, shown)
 				end
 				local tab_colors = ui.theme.tab(ui, executor.color_of(ui, frame, name))
 				if ui.reaper.ImGui_BeginTabItem(ui.ctx, name, nil, flags) then
+					state.active_rows = shown.by_folder[name] or {}
 					if state.tab_name ~= name then
 						editing.flush_bound(ui)
 						state.tab_name = name
@@ -253,6 +261,7 @@ local function layout(ui, shown)
 			ui.reaper.ImGui_EndTabBar(ui.ctx)
 		end
 	else
+		state.active_rows = shown.filtered
 		draw_rows(ui, shown.filtered, frame, true, shown.position, shown.marked, shown.do_scroll, shown.scroll_target, "cues")
 	end
 end

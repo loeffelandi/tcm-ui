@@ -46,11 +46,13 @@ local function clear(state)
 	state.anchor = nil
 end
 
+local DOCKERS = 16
+
 local function bottom_dock_id(dock_position)
 	if type(dock_position) ~= "function" then
 		return -1
 	end
-	for index = 0, 15 do
+	for index = 0, DOCKERS - 1 do
 		if dock_position(index) == 0 then
 			return ~index
 		end

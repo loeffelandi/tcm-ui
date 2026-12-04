@@ -243,7 +243,7 @@ local function new()
 		if not marker then
 			return 0
 		end
-		return 1, false, marker.pos, 0, marker.name, marker.id, marker.color or 0
+		return #markers, false, marker.pos, 0, marker.name, marker.id, marker.color or 0
 	end
 
 	function reaper.AddProjectMarker2(_, _, pos, _, name, _, color)

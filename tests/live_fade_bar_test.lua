@@ -5,7 +5,7 @@ local fail, eq = harness.fail, harness.eq
 
 
 local cue = { time = 10, fade = "4", delay = "5" }
-eq(view.fade_remaining(cue, 10, true), 0, "bar starts empty")
+eq(view.fade_remaining(cue, 10, true), 1, "bar starts full")
 eq(view.fade_remaining(cue, 12, true), 0.5, "bar is half full")
 eq(view.fade_remaining(cue, 14, true), nil, "ended fade")
 eq(view.fade_remaining(cue, 9, true), nil, "cue has not started")
@@ -68,6 +68,9 @@ if not script_body:find("DrawList_AddText", 1, true) then
 end
 if not script_body:find("max_x - width", 1, true) or not script_body:find("row.track_color", 1, true) or not script_body:find("ui.roles.text or 0xFFFFFFFF, delta_value", 1, true) then
 	fail("the countdown bar does not fill from the right in the track color")
+end
+if not script_body:find("ImGui_GetWindowContentRegionMin", 1, true) then
+	fail("the played-cue frame still spans the reordered cell indexes")
 end
 if not script_body:find('ui.theme.icon_button(ui, "Jump to cue", "jump"', 1, true) or not script_body:find("ui.host.jump_to", 1, true) then
 	fail("the row has no jump to cue button")

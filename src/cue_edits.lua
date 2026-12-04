@@ -47,7 +47,7 @@ local function attach(host, box)
 		if value ~= "ma2" and value ~= "ma3" then
 			return false
 		end
-		host.set_ext(SYNTAX_KEY, value)
+		host.set_ext("syntax", value)
 		local rows = {}
 		for _, cue in ipairs(capture().cues) do
 			rows[#rows + 1] = {
@@ -91,7 +91,7 @@ local function attach(host, box)
 		end
 		local context = host.track_context()
 		local cues = context and executor_cues(context.folder) or nil
-		local planned = editor.plan_new(context, reaper.GetCursorPosition(), host.syntax(), cues)
+		local planned = editor.plan_new(context, host.edit_position(), host.syntax(), cues)
 		if not planned or not context then
 			return nil
 		end
@@ -99,7 +99,7 @@ local function attach(host, box)
 		if context.folder ~= "" then
 			for _, folder in ipairs(capture().folders) do
 				if folder.name == context.folder then
-					local track = reaper.GetTrack(0, folder.index)
+					local track = folder.track or reaper.GetTrack(box.project and box.project() or 0, folder.index)
 					executor_color = colors.custom_color(reaper.GetMediaTrackInfo_Value(track, "I_CUSTOMCOLOR"))
 				end
 			end
@@ -268,7 +268,7 @@ local function attach(host, box)
 			end
 			return host.set_child_track_color(context.folder, context.name, color)
 		end
-		local track = reaper.GetSelectedTrack and reaper.GetSelectedTrack(0, 0) or nil
+		local track = reaper.GetSelectedTrack and reaper.GetSelectedTrack(box.project and box.project() or 0, 0) or nil
 		if not tracks.paint(reaper, track, colors.store_color(color)) then
 			return false
 		end
@@ -289,8 +289,8 @@ local function attach(host, box)
 			return nil
 		end
 		local track_index
-		for index = 0, reaper.CountTracks(0) - 1 do
-			if reaper.GetTrack(0, index) == track then
+		for index = 0, reaper.CountTracks(box.project and box.project() or 0) - 1 do
+			if reaper.GetTrack(box.project and box.project() or 0, index) == track then
 				track_index = index
 				break
 			end

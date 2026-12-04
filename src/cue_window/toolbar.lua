@@ -189,6 +189,9 @@ local function exec_config_modal(ui)
 		ui.reaper.ImGui_SetNextWindowSize(ui.ctx, 440, 0, ui.reaper.ImGui_Cond_Once())
 	end
 	if not ui.reaper.ImGui_BeginPopupModal(ui.ctx, "ExecConfig", nil, 0) then
+		if ui.color_undo == "exec-config" then
+			menus.end_color_undo(ui)
+		end
 		return
 	end
 	local names = ui.host.executor_names()
@@ -209,13 +212,13 @@ local function exec_config_modal(ui)
 				ui.reaper.ImGui_TableNextColumn(ui.ctx)
 				ui.reaper.ImGui_Text(ui.ctx, name)
 				ui.reaper.ImGui_TableNextColumn(ui.ctx)
-				if ui.reaper.ImGui_RadioButton(ui.ctx, "status##" .. name, mode == "status") then
+				if ui.reaper.ImGui_RadioButton(ui.ctx, "status##" .. name, mode == "status") and mode ~= "status" then
 					undo.run(ui.reaper, "TCM Mode", function()
 						return ui.host.set_executor_mode_at(name, "status")
 					end)
 				end
 				ui.reaper.ImGui_SameLine(ui.ctx)
-				if ui.reaper.ImGui_RadioButton(ui.ctx, "bump##" .. name, mode == "bump") then
+				if ui.reaper.ImGui_RadioButton(ui.ctx, "bump##" .. name, mode == "bump") and mode ~= "bump" then
 					undo.run(ui.reaper, "TCM Mode", function()
 						return ui.host.set_executor_mode_at(name, "bump")
 					end)
@@ -345,7 +348,6 @@ local function status(ui, last_error)
 	local state = ui.state
 	if last_error then
 		ui.reaper.ImGui_Text(ui.ctx, last_error)
-		last_error = nil
 	end
 	if not state.edits_allowed then
 		ui.reaper.ImGui_Text(ui.ctx, "This window edits " .. ui.host.bound_label() .. ". Switch back to that project to edit.")

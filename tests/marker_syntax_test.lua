@@ -166,6 +166,24 @@ eq(ok, false, "two executors rejected")
 ok = syntax.parse("1 2 hit", 6)
 eq(ok, false, "two cue numbers rejected")
 
+ok = syntax.parse("{} {Main}", 6)
+eq(ok, false, "an empty executor does not leave room for a second")
+
+ok = syntax.parse("[] [Top]", 6)
+eq(ok, false, "an empty cue command does not leave room for a second")
+
+ok = syntax.parse("[fade=] [fade=2]", 6)
+eq(ok, false, "an empty fade does not leave room for a second")
+
+ok = syntax.parse_ma3("{} {Main}", 6)
+eq(ok, false, "an empty ma3 executor does not leave room for a second")
+
+ok = syntax.parse_ma3("[] [Top]", 6)
+eq(ok, false, "an empty ma3 cue command does not leave room for a second")
+
+ok = syntax.parse_ma3("2/0 3/0", 6)
+eq(ok, false, "a second ma3 fade pair is rejected")
+
 local mr24 = require("fixtures.mr24")
 
 eq(#mr24, 40, "mr24 count")

@@ -133,6 +133,8 @@ local focus_requested = false
 local dock_latched = false
 
 local function close_frame()
+	host.close_fade_undo()
+	menus.end_color_undo(ui)
 	if font_pushed then
 		pcall(function()
 			reaper.ImGui_PopFont(ctx)
@@ -157,7 +159,7 @@ end
 
 local function dump_profile()
 	local folder = reaper.GetResourcePath() .. "/Scripts/TCM-UI"
-	local file = io.open(folder .. "/tcm-cues-err.txt", "w")
+	local file = io.open(folder .. "/tcm-cues-profile.txt", "w")
 	if not file then
 		return
 	end
@@ -233,6 +235,7 @@ local function loop()
 		end
 		local t_rows = stamp()
 		ui.list_rows = rows
+		editing.prune(ui, rows)
 		local note_notice = host.take_note_notice and host.take_note_notice()
 		if note_notice then
 			state.notice = note_notice
@@ -243,10 +246,10 @@ local function loop()
 			marked = nil
 		end
 		local context = host.track_context()
-		local executor = context and context.folder or ""
+		local executor_name = context and context.folder or ""
 		local track_name = context and context.name or ""
 		local state_count = host.project_state()
-		local filtered = view.visible(rows, state.search_text, state.filter_executor, executor, state.filter_track, track_name, state_count)
+		local filtered = view.visible(rows, state.search_text, state.filter_executor, executor_name, state.filter_track, track_name, state_count)
 		local follow_id = nil
 		if state.edits_allowed then
 			local selected_count, follow_ids = host.selected_cue_markers()
@@ -375,7 +378,7 @@ local function loop()
 			window_state.clear(state)
 			hold_keys = true
 			steal_keys = false
-		elseif state.edits_allowed and focused and not hold_keys and not was_holding then
+		elseif focused and not hold_keys and not was_holding then
 			input.forward(ui)
 			steal_keys = true
 		elseif focused and not hold_keys then
@@ -403,6 +406,7 @@ local function loop()
 	if not open then
 		editing.flush_bound(ui)
 		menus.end_color_undo(ui)
+		host.close_fade_undo()
 	end
 	if window_open then
 		reaper.ImGui_End(ctx)
@@ -422,6 +426,7 @@ guarded = function()
 		return
 	end
 	menus.end_color_undo(ui)
+	host.close_fade_undo()
 	close_frame()
 	local message = tostring(err)
 	last_error = message
@@ -440,5 +445,10 @@ guarded = function()
 	end
 	reaper.defer(guarded)
 end
+
+reaper.atexit(function()
+	host.close_fade_undo()
+	menus.end_color_undo(ui)
+end)
 
 reaper.defer(guarded)

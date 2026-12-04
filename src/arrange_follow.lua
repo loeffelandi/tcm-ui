@@ -124,6 +124,7 @@ end
 return {
 	fade_number = fade_number,
 	fade_text = fade_text,
+	lengths_for = lengths_for,
 	marker_updates = marker_updates,
 	item_steps = item_steps,
 	hover_text = hover_text,

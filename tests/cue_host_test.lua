@@ -34,6 +34,7 @@ eq(host.add_marker(1, "{Main} 1 missing", 0), nil, "marker add failure")
 eq(#host.list_markers(), 0, "a failed add leaves no marker")
 
 host, reaper = fresh()
+eq(host.add_cue_item(99, 3, fields(41, "nowhere")), nil, "a missing track adds no item")
 host.add_cue_item(0, 3, fields(41, "old"))
 local edited = host.apply_cue_fields(41, { cue_name = "new" })
 eq(edited.accepted, false, "an unlinked row refuses the edit")

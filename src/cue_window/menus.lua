@@ -52,14 +52,14 @@ local function selected_ids(ui, rows)
 	return ids
 end
 
-local function delete_chord(ui)
+local function chord_ready(ui)
 	if ui.block_shortcuts or ui.row_menu_open then
 		return false
 	end
 	if ui.reaper.ImGui_IsAnyItemActive and ui.reaper.ImGui_IsAnyItemActive(ui.ctx) then
 		return false
 	end
-	if not ui.reaper.ImGui_IsKeyPressed or not ui.reaper.ImGui_Key_Backspace then
+	if not ui.reaper.ImGui_IsKeyPressed then
 		return false
 	end
 	if ui.reaper.ImGui_IsWindowFocused then
@@ -68,49 +68,30 @@ local function delete_chord(ui)
 			return false
 		end
 	end
-	if not ui.input.key(ui, ui.reaper.ImGui_Mod_Ctrl) and not ui.input.key(ui, ui.reaper.ImGui_Mod_Super) then
+	return true
+end
+
+local function command_modifier(ui)
+	return ui.input.key(ui, ui.reaper.ImGui_Mod_Ctrl) or ui.input.key(ui, ui.reaper.ImGui_Mod_Super)
+end
+
+local function delete_chord(ui)
+	if not chord_ready(ui) or not ui.reaper.ImGui_Key_Backspace or not command_modifier(ui) then
 		return false
 	end
 	return ui.reaper.ImGui_IsKeyPressed(ui.ctx, ui.reaper.ImGui_Key_Backspace(), false)
 end
 
 local function select_chord(ui)
-	if ui.block_shortcuts or ui.row_menu_open then
-		return false
-	end
-	if ui.reaper.ImGui_IsAnyItemActive and ui.reaper.ImGui_IsAnyItemActive(ui.ctx) then
-		return false
-	end
-	if not ui.reaper.ImGui_IsKeyPressed or not ui.reaper.ImGui_Key_A then
-		return false
-	end
-	if ui.reaper.ImGui_IsWindowFocused then
-		local flags = ui.reaper.ImGui_FocusedFlags_RootAndChildWindows and ui.reaper.ImGui_FocusedFlags_RootAndChildWindows() or 0
-		if not ui.reaper.ImGui_IsWindowFocused(ui.ctx, flags) then
-			return false
-		end
-	end
-	if not ui.input.key(ui, ui.reaper.ImGui_Mod_Ctrl) and not ui.input.key(ui, ui.reaper.ImGui_Mod_Super) then
+	if not chord_ready(ui) or not ui.reaper.ImGui_Key_A or not command_modifier(ui) then
 		return false
 	end
 	return ui.reaper.ImGui_IsKeyPressed(ui.ctx, ui.reaper.ImGui_Key_A(), false)
 end
 
 local function escape_chord(ui)
-	if ui.block_shortcuts or ui.row_menu_open then
+	if not chord_ready(ui) or not ui.reaper.ImGui_Key_Escape then
 		return false
-	end
-	if ui.reaper.ImGui_IsAnyItemActive and ui.reaper.ImGui_IsAnyItemActive(ui.ctx) then
-		return false
-	end
-	if not ui.reaper.ImGui_IsKeyPressed or not ui.reaper.ImGui_Key_Escape then
-		return false
-	end
-	if ui.reaper.ImGui_IsWindowFocused then
-		local flags = ui.reaper.ImGui_FocusedFlags_RootAndChildWindows and ui.reaper.ImGui_FocusedFlags_RootAndChildWindows() or 0
-		if not ui.reaper.ImGui_IsWindowFocused(ui.ctx, flags) then
-			return false
-		end
 	end
 	if window_state.selection_count(ui.state) < 1 then
 		return false
@@ -119,7 +100,7 @@ local function escape_chord(ui)
 end
 
 local function row_menu_body(ui, all_rows)
-	local ids = ui.view.menu_targets(ui.state.menu_rows or all_rows, ui.state.selected, ui.state.menu_id)
+	local ids = ui.view.menu_targets(ui.list_rows or all_rows, ui.state.selected, ui.state.menu_id)
 	if ui.reaper.ImGui_MenuItem(ui.ctx, "Add above", "", false) then
 		local time = ui.view.insert_time(ui.state.menu_rows or all_rows, ui.state.menu_id, "above")
 		local created = ui.commit("TCM New cue", function()

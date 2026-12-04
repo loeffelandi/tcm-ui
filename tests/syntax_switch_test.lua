@@ -108,4 +108,13 @@ for _, needle in ipairs({ "Syntax", "grandMA2", "grandMA3", "TCM Syntax" }) do
 	end
 end
 
+local fake = require("fake_reaper")
+local hostmod = require("reaper_host")
+_G.reaper = fake.new()
+local host = hostmod.new()
+host.set_syntax("ma3")
+eq(host.syntax(), "ma3", "the syntax choice survives a new read")
+host.set_syntax("bogus")
+eq(host.syntax(), "ma3", "an invalid syntax choice is refused")
+
 harness.ok()

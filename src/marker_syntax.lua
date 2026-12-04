@@ -74,6 +74,7 @@ local function parse(name, marker_number)
 	local n = #name
 	local name_words = {}
 	local name_started = false
+	local seen = {}
 
 	local function fail()
 		return false, nil, marker_number
@@ -85,16 +86,18 @@ local function parse(name, marker_number)
 			i = i + 1
 		elseif c == "{" then
 			local close = name:find("}", i + 1, true)
-			if not close or fields.executor ~= "" then
+			if not close or seen.executor then
 				return fail()
 			end
+			seen.executor = true
 			fields.executor = trim(name:sub(i + 1, close - 1))
 			i = close + 1
 		elseif c == "<" then
 			local close = name:find(">", i + 1, true)
-			if not close or fields.command ~= "" then
+			if not close or seen.command then
 				return fail()
 			end
+			seen.command = true
 			local command = canonical_command(trim(name:sub(i + 1, close - 1)))
 			if command == nil then
 				return fail()
@@ -110,19 +113,22 @@ local function parse(name, marker_number)
 			local fade = inner:match("^[Ff][Aa][Dd][Ee]%s*=%s*(.-)%s*$")
 			local delay = inner:match("^[Dd][Ee][Ll][Aa][Yy]%s*=%s*(.-)%s*$")
 			if fade then
-				if fields.fade ~= "" then
+				if seen.fade then
 					return fail()
 				end
+				seen.fade = true
 				fields.fade = fade
 			elseif delay then
-				if fields.delay ~= "" then
+				if seen.delay then
 					return fail()
 				end
+				seen.delay = true
 				fields.delay = delay
 			else
-				if fields.cue_command ~= "" or inner:find('"', 1, true) then
+				if seen.cue_command or inner:find('"', 1, true) then
 					return fail()
 				end
+				seen.cue_command = true
 				fields.cue_command = trim(inner)
 			end
 			i = close + 1
@@ -291,6 +297,7 @@ local function parse_ma3(name, marker_number)
 	local n = #name
 	local name_words = {}
 	local name_started = false
+	local seen = {}
 
 	local function fail()
 		return false, nil, marker_number
@@ -302,16 +309,18 @@ local function parse_ma3(name, marker_number)
 			i = i + 1
 		elseif c == "{" then
 			local close = name:find("}", i + 1, true)
-			if not close or fields.executor ~= "" then
+			if not close or seen.executor then
 				return fail()
 			end
+			seen.executor = true
 			fields.executor = trim(name:sub(i + 1, close - 1))
 			i = close + 1
 		elseif c == "[" then
 			local close = name:find("]", i + 1, true)
-			if not close or fields.cue_command ~= "" then
+			if not close or seen.cue_command then
 				return fail()
 			end
+			seen.cue_command = true
 			local inner = trim(name:sub(i + 1, close - 1))
 			if inner:find('"', 1, true) then
 				return fail()
@@ -332,9 +341,11 @@ local function parse_ma3(name, marker_number)
 			local word = name:sub(i, j - 1)
 			local fade, delay = pair_sides(word)
 			if fade then
-				if fields.fade ~= "" or fields.delay ~= "" then
+				if seen.fade or seen.delay then
 					return fail()
 				end
+				seen.fade = true
+				seen.delay = true
 				fields.fade = stored_side(fade)
 				fields.delay = stored_side(delay)
 			elseif is_number(word) and not name_started then

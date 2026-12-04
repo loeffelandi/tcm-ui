@@ -167,6 +167,9 @@ local function parse_clock(text, fps)
 	end
 	local hours, mins, secs, frames = 0, 0, 0, 0
 	if body:find(":", 1, true) then
+		if body:sub(1, 1) == ":" or body:sub(-1) == ":" or body:find("::", 1, true) then
+			return nil
+		end
 		local fields = {}
 		for part in body:gmatch("[^:]+") do
 			if not part:match("^%d+$") then
@@ -232,7 +235,7 @@ local function fade_remaining(cue, position, live)
 	if position < time or position >= time + fade then
 		return nil
 	end
-	return (position - time) / fade
+	return (time + fade - position) / fade
 end
 
 local function select_all(rows)
@@ -623,10 +626,10 @@ local function insert_time(rows, marker_id, place)
 	end
 	if place == "above" then
 		local prev = index > 1 and tonumber(rows[index - 1].time) or nil
-		if prev ~= nil and prev < time then
+		if prev ~= nil then
 			return prev + (time - prev) / 2
 		end
-		return math.max(0, time - 1)
+		return time - 1
 	end
 	local nxt = rows[index + 1] and tonumber(rows[index + 1].time) or nil
 	if nxt ~= nil and nxt > time then

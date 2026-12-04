@@ -115,7 +115,7 @@ local function plan_new(track, cursor, dialect, cues)
 		local mine = {}
 		for _, cue in ipairs(cues or {}) do
 			local folder = cue.folder or cue.executor or ""
-			if folder == "" or folder == track.folder then
+			if folder == track.folder then
 				mine[#mine + 1] = cue
 			end
 		end
