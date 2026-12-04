@@ -450,7 +450,12 @@ calls(cues_script, "view.follow_marker(selected_count, follow_ids)", "the window
 calls(cues_script, "grid.rows_have(ui, filtered, follow_id)", "a hidden cue still moves the list")
 calls(cues_script, "state.selected = { [follow_id] = true }", "the followed cue is not selected alone")
 calls(cues_script, "state.yielded_mark = marked", "live mode does not yield after a followed cue")
-calls(cues_script, "state.tab_name = follow_folder", "the tabs layout does not open the followed executor")
+calls(cues_script, "window_state.forced_tab", "the tabs layout does not choose the forced executor")
+calls(cues_script, "state.tab_name = forced", "the tabs layout does not open the forced executor")
+if cues_script:find("state.live and name == shown.marked_folder", 1, true) then
+	fail("live mode selects the firing tab on its own")
+end
+calls(cues_script, "name == shown.forced_tab", "the tab bar does not select the forced tab")
 calls(cues_script, "scroll_target = follow_scroll", "the followed cue is not scrolled into view")
 local follow_body = slice(cues_script, "local follow_id = nil", "\n\t\tif state.live and marked ~= nil then")
 if not follow_body then
@@ -508,5 +513,13 @@ local tabs = slice(cues_script, 'elseif state.layout == "tabs" then', "else")
 if tabs and tabs:find("drag_shares", 1, true) then
 	fail("tabs draw a side-by-side boundary")
 end
+local chase = slice(cues_script, "local function chase_button", "local function jump_button")
+calls(chase, '"Chase"', "the chase button has no label")
+if not chase or chase:find("ui.host", 1, true) or chase:find("undo", 1, true) then
+	fail("the chase button calls the host or adds an undo step")
+end
+local live_to_jump = slice(cues_script, "\tlive_button(ui)\n", "\tjump_button(ui)")
+calls(live_to_jump, 'layout == "tabs"', "chase is not limited to the tab layout")
+calls(live_to_jump, "chase_button(ui)", "chase is not drawn with the tab layout")
 
 harness.ok()

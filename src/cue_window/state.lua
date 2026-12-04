@@ -15,6 +15,7 @@ local function new()
 		layout = "liste",
 		delta_mode = "prev",
 		live = false,
+		chase_tabs = true,
 		jump = false,
 		tab_name = nil,
 		scrolled_mark = nil,
@@ -30,6 +31,19 @@ local function new()
 		active_rows = nil,
 		column_weights = {},
 	}
+end
+
+local function forced_tab(tabs, live, chase, holding, marked_folder, follow_folder)
+	if not tabs then
+		return nil
+	end
+	if type(follow_folder) == "string" and follow_folder ~= "" then
+		return follow_folder
+	end
+	if live and chase and not holding and type(marked_folder) == "string" and marked_folder ~= "" then
+		return marked_folder
+	end
+	return nil
 end
 
 local function selection_count(state)
@@ -129,6 +143,7 @@ end
 
 return {
 	new = new,
+	forced_tab = forced_tab,
 	selection_count = selection_count,
 	clear = clear,
 	bottom_dock_id = bottom_dock_id,

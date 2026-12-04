@@ -13,6 +13,7 @@ eq(view.fade_remaining({ time = 10, fade = "" }, 11, true), nil, "empty fade")
 eq(view.fade_remaining({ time = 10, fade = "0" }, 11, true), nil, "zero fade")
 eq(view.fade_remaining({ time = 10, fade = "ab" }, 11, true), nil, "fade is not a number")
 eq(view.fade_remaining(cue, 12, false), nil, "live mode off")
+eq(view.fade_remaining(cue, nil, true), nil, "a missing play position draws no bar")
 eq(view.fade_remaining({ time = 10, fade = "2", delay = "5" }, 11, true), 0.5, "delay does not extend the bar")
 eq(view.fade_remaining({ time = 10, fade = "2", delay = "5" }, 14, true), nil, "delay does not move the fade")
 
@@ -32,6 +33,8 @@ if math.abs(filled - (3 / 5.2)) > 0.0001 then
 	fail("countdown fill is not the approach from the previous cue")
 end
 eq(view.countdown_fill(near, 2, 8, false), nil, "live off has no countdown bar")
+eq(view.countdown_fill(near, 2, nil, true), nil, "a missing play position draws no countdown")
+eq(view.delta_text(rows, 2, nil, true, "prev"), view.delta_text(rows, 2, 12, false, "prev"), "a missing play position keeps the gap")
 eq(view.countdown_fill(near, 1, 8, true), nil, "a passed cue has no countdown bar")
 local later_fill = view.countdown_fill({ { marker_id = 1, time = 5, folder = "Main" }, { marker_id = 2, time = 10.2, folder = "Main" }, { marker_id = 3, time = 12, folder = "Main" } }, 3, 8, true)
 if math.abs(later_fill - (3 / 7)) > 0.0001 then

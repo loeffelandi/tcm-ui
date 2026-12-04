@@ -224,7 +224,7 @@ local function time_text(cue, fps)
 end
 
 local function fade_remaining(cue, position, live)
-	if not live then
+	if not live or type(position) ~= "number" then
 		return nil
 	end
 	local time = tonumber(cue and cue.time)
@@ -428,7 +428,7 @@ local function gap_text(cues, marker_id, mode, fps)
 end
 
 local function countdown_fill(cues, marker_id, position, live)
-	if not live then
+	if not live or type(position) ~= "number" then
 		return nil
 	end
 	local index = resolve_index(cues)
@@ -466,7 +466,7 @@ end
 
 local function delta_text(cues, marker_id, position, live, mode, fps)
 	local index = resolve_index(cues, fps)
-	if live then
+	if live and type(position) == "number" then
 		local cue = row_of(index, marker_id)
 		local time = tonumber(cue and cue.time)
 		if time and time > position then

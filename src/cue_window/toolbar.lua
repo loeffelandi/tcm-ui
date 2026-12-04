@@ -108,6 +108,12 @@ local function live_button(ui)
 	end
 end
 
+local function chase_button(ui)
+	if ui.theme.icon_button(ui, "Chase", "chase", ui.state.chase_tabs, true, false) then
+		ui.state.chase_tabs = not ui.state.chase_tabs
+	end
+end
+
 local function jump_button(ui)
 	if ui.theme.icon_button(ui, "Jump", "jump", ui.state.jump, true, false) then
 		ui.state.jump = not ui.state.jump
@@ -304,6 +310,9 @@ local function draw(ui)
 	layout_button(ui, "tabs", "Tabs", "tabs")
 	toolbar_split(ui)
 	live_button(ui)
+	if ui.state.layout == "tabs" then
+		chase_button(ui)
+	end
 	jump_button(ui)
 	toolbar_split(ui)
 	local steps = {
@@ -335,6 +344,7 @@ local function draw(ui)
 		state.filter_executor and "1" or "0",
 		state.filter_track and "1" or "0",
 		state.live and "1" or "0",
+		state.chase_tabs and "1" or "0",
 	}, "\0")
 	if ui.last_view_key and view_key ~= ui.last_view_key then
 		editing.flush_bound(ui)

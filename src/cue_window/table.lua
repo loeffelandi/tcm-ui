@@ -286,7 +286,7 @@ local function layout(ui, shown)
 		if ui.reaper.ImGui_BeginTabBar(ui.ctx, "executors") then
 			for _, name in ipairs(names) do
 				local flags = 0
-				if state.live and name == shown.marked_folder and ui.reaper.ImGui_TabItemFlags_SetSelected then
+				if shown.forced_tab and name == shown.forced_tab and ui.reaper.ImGui_TabItemFlags_SetSelected then
 					flags = ui.reaper.ImGui_TabItemFlags_SetSelected()
 				end
 				local tab_colors = ui.theme.tab(ui, executor.color_of(ui, frame, name))

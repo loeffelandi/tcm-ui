@@ -250,6 +250,7 @@ local function loop()
 		local track_name = context and context.name or ""
 		local state_count = host.project_state()
 		local filtered = view.visible(rows, state.search_text, state.filter_executor, executor_name, state.filter_track, track_name, state_count)
+		local marked_visible = marked ~= nil and grid.rows_have(ui, filtered, marked)
 		local follow_id = nil
 		if state.edits_allowed then
 			local selected_count, follow_ids = host.selected_cue_markers()
@@ -286,11 +287,12 @@ local function loop()
 		elseif state.yielded_mark ~= nil and state.yielded_mark ~= marked then
 			state.yielded_mark = nil
 		end
+		local forced = nil
 		if state.layout == "tabs" then
-			if follow_folder ~= nil then
-				state.tab_name = follow_folder
-			elseif state.live and marked_folder ~= "" and state.yielded_mark == nil then
-				state.tab_name = marked_folder
+			local chase_folder = marked_visible and marked_folder or ""
+			forced = window_state.forced_tab(true, state.live, state.chase_tabs, state.yielded_mark ~= nil, chase_folder, follow_folder)
+			if forced ~= nil then
+				state.tab_name = forced
 			end
 			local known = false
 			for _, name in ipairs(names) do
@@ -300,6 +302,7 @@ local function loop()
 			end
 			if not known then
 				state.tab_name = names[1]
+				forced = nil
 			end
 		end
 		local displayed = filtered
@@ -329,6 +332,7 @@ local function loop()
 			do_scroll = do_scroll,
 			scroll_target = scroll_target,
 			marked_folder = marked_folder,
+			forced_tab = forced,
 		})
 		local t_draw = stamp()
 		editing.settle(ui)

@@ -124,6 +124,11 @@ local function paint_icon(ui, kind, x, y, color)
 		end
 	elseif kind == "live" then
 		ui.reaper.ImGui_DrawList_AddCircle(draw, x + 6, y + 6, 3.5, color, 12, 1.4)
+	elseif kind == "chase" then
+		line(x + 1, y + 3, x + 5, y + 6)
+		line(x + 5, y + 6, x + 1, y + 9)
+		line(x + 6, y + 3, x + 10, y + 6)
+		line(x + 10, y + 6, x + 6, y + 9)
 	elseif kind == "select" then
 		line(x + 2, y + 6, x + 5, y + 10)
 		line(x + 5, y + 10, x + 11, y + 2)
