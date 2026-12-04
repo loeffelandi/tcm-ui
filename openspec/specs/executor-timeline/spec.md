@@ -7,11 +7,19 @@ Executor tracks in the REAPER arrange view, split into overview sub-tracks, and 
 ## Requirements
 
 ### Requirement: An executor is a folder track
-The system MUST represent an executor as one folder track in the open project. The folder track's name MUST be the Timecode Mate executor name.
+The system MUST represent an executor with child tracks as one folder track in the open project. The folder track's name MUST be the Timecode Mate executor name. A landed executor track with no child tracks MAY stay a plain track; the system MUST still report it as an executor.
 
 #### Scenario: Main is the executor
 - **WHEN** the user creates an executor named "Main"
 - **THEN** the project has a folder track named "Main"
+
+#### Scenario: Childless Main stays plain
+- **WHEN** landing creates "Main" and no child track exists under it
+- **THEN** "Main" is a plain track and the cue list reports the executor "Main"
+
+#### Scenario: Main with a child is a folder
+- **WHEN** "Main" has the sub-track "Drums"
+- **THEN** "Main" is a folder track
 
 ### Requirement: Sub-tracks are overview rows
 The system MUST allow any number of sub-tracks inside an executor folder. A sub-track name MUST NOT be used as the Timecode Mate executor. The sub-tracks MUST stay children of that folder so REAPER can collapse them.
@@ -110,7 +118,7 @@ The system MUST place each project marker that is not already linked to a cue it
 
 #### Scenario: No executor yet
 - **WHEN** the project has unlinked markers and no executor folder
-- **THEN** landing creates a folder named "Main", places those items on that folder track, and creates no child track
+- **THEN** landing creates a track named "Main", places those items on that track, creates no child track, and "Main" stays a plain track while it has no children
 
 #### Scenario: Nothing to land
 - **WHEN** the project has no marker and no cue item
