@@ -1,9 +1,0 @@
-# Tasks
-
-## 1. Confirm the model is gone
-
-- [ ] 1.1 Verify no first-party code or test implements the removed model (track-name uniqueness, marker-to-track assignment, delete refusal). Record the grep result here.
-
-## 2. Retire the spec
-
-- [ ] 2.1 Archive with `openspec archive retire-marker-tracks-spec` so the CLI removes the main spec. Verify `openspec list --specs` no longer shows marker-tracks.
