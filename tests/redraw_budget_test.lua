@@ -189,7 +189,7 @@ layout_source:close()
 local neben_at = layout_body:find('if state.layout == "neben" then', 1, true)
 local neben_stop = layout_body:find('elseif state.layout == "tabs" then', neben_at or 1, true)
 local neben_body = neben_at and layout_body:sub(neben_at, neben_stop)
-if not neben_body or not neben_body:find("width / count", 1, true) or neben_body:find("HorizontalScrollbar", 1, true) then
+if not neben_body or not neben_body:find("column_shares", 1, true) or neben_body:find("HorizontalScrollbar", 1, true) then
 	harness.fail("side by side does not share the width across every executor")
 end
 

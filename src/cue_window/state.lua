@@ -28,6 +28,7 @@ local function new()
 		menu_pending = nil,
 		menu_pending_rows = nil,
 		active_rows = nil,
+		column_weights = {},
 	}
 end
 

@@ -94,7 +94,7 @@ local function executor_cell(ui, row, track_only)
 	local subtrack = row.subtrack or ""
 	local executor_color = row.executor_color or 0
 	local track_color = row.track_color or 0
-	local label = track_only and subtrack or ui.view.executor_label(folder, subtrack)
+	local label = track_only and ui.view.track_label(folder, subtrack) or ui.view.executor_label(folder, subtrack)
 	local fill = track_only and (track_color ~= 0 and "track" or "none") or ui.view.executor_fill(executor_color, track_color, subtrack)
 	local x, y = ui.reaper.ImGui_GetCursorScreenPos(ui.ctx)
 	local width = ui.reaper.ImGui_GetContentRegionAvail(ui.ctx)

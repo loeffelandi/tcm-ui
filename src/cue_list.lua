@@ -500,6 +500,136 @@ local function executor_label(folder, subtrack)
 	return name
 end
 
+local function track_label(folder, subtrack)
+	if (subtrack or "") ~= "" then
+		return subtrack
+	end
+	return folder or ""
+end
+
+local function share_weight(weights, name)
+	local value = type(weights) == "table" and weights[name] or nil
+	if type(value) ~= "number" or value <= 0 then
+		return 1
+	end
+	return value
+end
+
+local function column_shares(names, weights, total, minimum, gap)
+	if type(names) ~= "table" or #names == 0 then
+		return {}
+	end
+	total = tonumber(total) or 0
+	if total < 0 then
+		total = 0
+	end
+	minimum = tonumber(minimum) or 0
+	if minimum < 0 then
+		minimum = 0
+	end
+	gap = tonumber(gap) or 0
+	if gap < 0 then
+		gap = 0
+	end
+	if #names == 1 then
+		return { total }
+	end
+	local usable = total - (#names - 1) * gap
+	if usable < 0 then
+		usable = 0
+	end
+	local widths = {}
+	if usable < #names * minimum then
+		local share = math.floor(usable / #names)
+		local used = 0
+		for index = 1, #names - 1 do
+			widths[index] = share
+			used = used + share
+		end
+		widths[#names] = usable - used
+		return widths
+	end
+	local sum = 0
+	for _, name in ipairs(names) do
+		sum = sum + share_weight(weights, name)
+	end
+	local used = 0
+	for index, name in ipairs(names) do
+		local width = math.floor(share_weight(weights, name) / sum * usable)
+		widths[index] = width
+		used = used + width
+	end
+	widths[#names] = widths[#names] + (usable - used)
+	local guard = usable
+	while guard > 0 do
+		local short = nil
+		local donor = nil
+		for index = 1, #names do
+			if widths[index] < minimum and (not short or widths[index] < widths[short]) then
+				short = index
+			end
+			if widths[index] > minimum and (not donor or widths[index] > widths[donor]) then
+				donor = index
+			end
+		end
+		if not short or not donor then
+			break
+		end
+		widths[short] = widths[short] + 1
+		widths[donor] = widths[donor] - 1
+		guard = guard - 1
+	end
+	return widths
+end
+
+local function drag_shares(names, weights, left, pixels, total, minimum, gap)
+	local next_weights = {}
+	if type(weights) == "table" then
+		for key, value in pairs(weights) do
+			next_weights[key] = value
+		end
+	end
+	if type(names) ~= "table" then
+		return next_weights
+	end
+	for _, name in ipairs(names) do
+		next_weights[name] = share_weight(next_weights, name)
+	end
+	local index = nil
+	for at, name in ipairs(names) do
+		if name == left then
+			index = at
+		end
+	end
+	local right = index and names[index + 1]
+	pixels = tonumber(pixels) or 0
+	if not right or pixels == 0 then
+		return next_weights
+	end
+	local widths = column_shares(names, next_weights, total, minimum, gap)
+	local count = #names
+	local usable = (tonumber(total) or 0) - (count - 1) * (tonumber(gap) or 0)
+	if usable < count * (tonumber(minimum) or 0) then
+		return next_weights
+	end
+	local pair = widths[index] + widths[index + 1]
+	local floor_px = tonumber(minimum) or 0
+	if pair < floor_px * 2 then
+		return next_weights
+	end
+	local left_px = widths[index] + pixels
+	if left_px < floor_px then
+		left_px = floor_px
+	end
+	if left_px > pair - floor_px then
+		left_px = pair - floor_px
+	end
+	local pair_weight = next_weights[left] + next_weights[right]
+	next_weights[left] = pair_weight * left_px / pair
+	next_weights[right] = pair_weight * (pair - left_px) / pair
+	return next_weights
+end
+
 local function color_menu(folder, subtrack)
 	local name = folder or ""
 	if name == "" then
@@ -859,6 +989,9 @@ return {
 	for_folder = for_folder,
 	folder_of = folder_of,
 	executor_label = executor_label,
+	track_label = track_label,
+	column_shares = column_shares,
+	drag_shares = drag_shares,
 	executor_fill = executor_fill,
 	gradient_band = gradient_band,
 	apply_click = apply_click,

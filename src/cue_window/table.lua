@@ -207,13 +207,53 @@ local function draw_rows(ui, drawn, all_rows, show_executor, position, marked, d
 end
 
 
+local function copy_weights(weights)
+	local copy = {}
+	if type(weights) == "table" then
+		for key, value in pairs(weights) do
+			copy[key] = value
+		end
+	end
+	return copy
+end
+
+local COLUMN_MINIMUM = 96
+local COLUMN_GAP = 6
+
+local function column_splitter(ui, id, height)
+	local reaper = ui.reaper
+	if not reaper.ImGui_InvisibleButton then
+		return nil
+	end
+	reaper.ImGui_InvisibleButton(ui.ctx, id, COLUMN_GAP, height)
+	local hovered = reaper.ImGui_IsItemHovered and reaper.ImGui_IsItemHovered(ui.ctx)
+	local active = reaper.ImGui_IsItemActive and reaper.ImGui_IsItemActive(ui.ctx)
+	if (hovered or active) and reaper.ImGui_SetMouseCursor and reaper.ImGui_MouseCursor_ResizeEW then
+		reaper.ImGui_SetMouseCursor(ui.ctx, reaper.ImGui_MouseCursor_ResizeEW())
+	end
+	local state = ui.state
+	if not active or not reaper.ImGui_GetMousePos then
+		if state.column_drag and state.column_drag.id == id then
+			state.column_drag = nil
+		end
+		return nil
+	end
+	local x = reaper.ImGui_GetMousePos(ui.ctx)
+	local drag = state.column_drag
+	if not drag or drag.id ~= id then
+		drag = { id = id, x = x, weights = copy_weights(state.column_weights) }
+		state.column_drag = drag
+	end
+	return x - drag.x, drag.weights
+end
+
 local function layout(ui, shown)
 	local state = ui.state
 	state.active_rows = {}
 	local names = shown.names
 	local frame = shown.frame
 	if state.layout == "neben" then
-		local width = ui.reaper.ImGui_GetContentRegionAvail(ui.ctx)
+		local width, row_height = ui.reaper.ImGui_GetContentRegionAvail(ui.ctx)
 		local count = #names
 		if count == 0 then
 			ui.reaper.ImGui_Text(ui.ctx, "")
@@ -225,15 +265,21 @@ local function layout(ui, shown)
 			end
 		end
 		state.active_rows = active
+		local widths = ui.view.column_shares(names, state.column_weights, width, COLUMN_MINIMUM, COLUMN_GAP)
 		for column, name in ipairs(names) do
-			local column_width = count > 0 and (width / count) or width
+			local column_width = widths[column] or 0
 			if ui.reaper.ImGui_BeginChild(ui.ctx, "col" .. name, column_width, 0) then
 				executor.heading(ui, frame, name, true)
 				draw_rows(ui, shown.by_folder[name] or {}, frame, "track", shown.position, shown.marked, shown.do_scroll, shown.scroll_target, "cues-" .. name)
 				ui.reaper.ImGui_EndChild(ui.ctx)
 			end
 			if column < count then
-				ui.reaper.ImGui_SameLine(ui.ctx)
+				ui.reaper.ImGui_SameLine(ui.ctx, 0, 0)
+				local delta, origin = column_splitter(ui, "##split" .. name, row_height or 0)
+				if delta and delta ~= 0 then
+					state.column_weights = ui.view.drag_shares(names, origin, name, delta, width, COLUMN_MINIMUM, COLUMN_GAP)
+				end
+				ui.reaper.ImGui_SameLine(ui.ctx, 0, 0)
 			end
 		end
 	elseif state.layout == "tabs" then
