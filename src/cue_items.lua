@@ -10,6 +10,7 @@ local tracks = require("executor_tracks")
 local undo = require("undo")
 
 local LANE_ACTION = "Ruler: Show/hide all project markers"
+local OFFSET_ACTION = "Options: Offset overlapping media items vertically"
 
 local function command_named(api, wanted)
 	if not api.CF_EnumerateActions then
@@ -231,6 +232,13 @@ local function attach(host, box)
 		end
 		invalidate()
 		return planned
+	end
+
+	function host.enable_overlap_offset()
+		local command = command_named(reaper, OFFSET_ACTION)
+		if command and reaper.GetToggleCommandState(command) == 0 then
+			reaper.Main_OnCommand(command, 0)
+		end
 	end
 
 	function host.place_unlinked_markers()

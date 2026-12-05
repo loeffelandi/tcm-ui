@@ -442,9 +442,16 @@ end
 if not arrange_body:find("\noffset_overlapping_items()\n", 1, true) or not arrange_body:find("Options: Offset overlapping media items vertically", 1, true) then
 	fail("the arrange script does not offset overlapping items at start")
 end
+local offset_body = slice(items_body, "function host.enable_overlap_offset", "\n\tfunction host.")
+if not items_body:find("Options: Offset overlapping media items vertically", 1, true) or not offset_body or not offset_body:find("GetToggleCommandState(command) == 0", 1, true) then
+	fail("the cue list does not enable the overlap offset only when it is off")
+end
 local cues_source = assert(io.open("scripts/tcm-cues.lua", "r"))
 local cues_body = cues_source:read("*a")
 cues_source:close()
+if not cues_body:find("\nhost.enable_overlap_offset()\n", 1, true) then
+	fail("the cue list does not enable the overlap offset at start")
+end
 if not cues_body:find("host.follow_cue_items()", 1, true) then
 	fail("the cue window does not follow cue fades")
 end

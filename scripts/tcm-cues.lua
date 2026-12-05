@@ -463,4 +463,5 @@ reaper.atexit(function()
 	menus.end_color_undo(ui)
 end)
 
+host.enable_overlap_offset()
 reaper.defer(guarded)
